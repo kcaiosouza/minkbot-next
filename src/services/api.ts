@@ -1,5 +1,5 @@
 import axios from 'axios';
 
 export const api = axios.create({
-  baseURL: process.env.API_URL ||  'https://d88cb4fa8739.ngrok-free.app',
+  baseURL: process.env.API_URL ||  'https://9866e1f5995f.ngrok-free.app',
 })
