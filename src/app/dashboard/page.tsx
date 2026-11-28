@@ -71,6 +71,39 @@ export default function DashboardPage() {
     loadGroups();
   }, [router]);
 
+  // Enquanto o Pix estiver aberto, consulta o status até ser aprovado.
+  useEffect(() => {
+    const paymentId = pixData?.payment_id;
+    if (!paymentId) return;
+
+    let stopped = false;
+    const timer = setInterval(async () => {
+      try {
+        const { data } = await api.get(`/payments/${paymentId}/status`);
+        if (stopped) return;
+        if (data?.status === 'APPROVED') {
+          stopped = true;
+          clearInterval(timer);
+          toast.success('Pagamento aprovado! Plano liberado. 🎉');
+          setShowPixModal(false);
+          setPixData(null);
+          loadGroups(activeGroupId ?? undefined);
+        } else if (data?.status === 'EXPIRED' || data?.status === 'FAILED') {
+          stopped = true;
+          clearInterval(timer);
+          toast.error('Esta cobrança Pix expirou ou falhou. Gere uma nova.');
+          setPixData(null);
+        }
+      } catch {}
+    }, 5000);
+
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pixData?.payment_id]);
+
   const loadGroups = async (preferredActiveId?: string) => {
     setLoadingGroups(true);
     try {
@@ -277,17 +310,23 @@ export default function DashboardPage() {
     }
 
     try {
+      // O valor é calculado pela API; não enviamos amount.
       const res = await api.post('/payments/pix', {
         group_id: activeGroup?.id,
         payer_name: payerName,
         payer_document: payerCpf,
-        amount: 39.90,
         plan_type: 'FULL'
       });
-      const copyPasteStr = res.data?.pix_copy_paste || res.data?.copy_paste || '00020126580014br.gov.bcb.pix...';
+      const copyPasteStr: string | undefined = res.data?.pix_copy_paste;
+      const paymentId: string | undefined = res.data?.payment_id;
+      if (!copyPasteStr || !paymentId) {
+        toast.error('A cobrança Pix não retornou um código válido. Tente novamente.');
+        await loadGroups(activeGroup?.id);
+        return;
+      }
       setPixData({
-        payment_id: res.data?.payment_id || ('pay_' + Date.now()),
-        qr_code: res.data?.qr_code || '',
+        payment_id: paymentId,
+        qr_code: '',
         copy_paste: copyPasteStr
       });
       toast.success('QR Code Pix gerado com sucesso!');

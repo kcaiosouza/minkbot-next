@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useParams } from 'next/navigation';
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -90,7 +90,18 @@ export default function PaymentPage() {
   const [pixCopiaCola, setPixCopiaCola] = useState<string>('');
   const [responsePaymentData, setResponsePaymentData] = useState<any>(null);
 
-  const [intervalId, setIntervalId] = useState<any>(null);
+  const [groupNotFound, setGroupNotFound] = useState<boolean>(false);
+  // useRef: o setInterval precisa enxergar o id atual para conseguir parar.
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopPolling = () => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  };
+
+  useEffect(() => stopPolling, []);
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -100,15 +111,15 @@ export default function PaymentPage() {
   useEffect(() => {
     async function fetchGroup() {
       try {
-        const { data } = await api.get<Group>(`/group/${slug}`);
+        const { data } = await api.get<{ id: string; group_name?: string; plan_id: number }>(`/group/${slug}`);
         setGroup({
-          id: data.id || slug,
-          group_id: data.group_id || slug,
+          id: data.id,
+          group_id: data.id,
           group_name: data.group_name || 'Grupo WhatsApp',
-          plan_id: data.plan_id || 1,
+          plan_id: data.plan_id ?? 0,
         });
       } catch (err) {
-        // Fallback
+        setGroupNotFound(true);
       } finally {
         setLoading(false);
       }
@@ -139,24 +150,26 @@ export default function PaymentPage() {
 
   async function handlePaymentPIX() {
     try {
+      // O valor é calculado pela API (plano FULL); não enviamos amount.
       const response = await api.post('/payments/pix', {
         group_id: group.id,
         payer_name: kycForm.getValues('fullName'),
         payer_document: kycForm.getValues('cpf'),
-        amount: 39.90
+        plan_type: 'FULL',
       });
 
       setResponsePaymentData(response.data);
-      setPixCopiaCola(response.data.pix_copy_paste || response.data.copy_paste || '');
-      
+      setPixCopiaCola(response.data.pix_copy_paste || '');
+
       const paymentId = response.data.payment_id;
       if (paymentId) {
-        const id = setInterval(() => {
+        stopPolling();
+        pollRef.current = setInterval(() => {
           checkPaymentStatus(paymentId);
         }, 5000);
-        setIntervalId(id);
       }
     } catch (error) {
+      setPaymentPIXOpen(false);
       toast.error("Erro ao gerar pagamento PIX. Tente novamente.");
     }
   }
@@ -165,9 +178,13 @@ export default function PaymentPage() {
     try {
       const response = await api.get(`/payments/${paymentId}/status`);
       if (response.data.status === 'APPROVED') {
-        if (intervalId) clearInterval(intervalId);
+        stopPolling();
         setPaymentPIXOpen(false);
         setPaymentCheckedOpen(true);
+      } else if (response.data.status === 'EXPIRED' || response.data.status === 'FAILED') {
+        stopPolling();
+        setPaymentPIXOpen(false);
+        toast.error("Este Pix expirou. Gere um novo pagamento.");
       }
     } catch (error) {}
   }
@@ -189,6 +206,10 @@ export default function PaymentPage() {
           <div className="space-y-4">
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-20 w-full" />
+          </div>
+        ) : groupNotFound ? (
+          <div className="p-4 bg-red-50 rounded-2xl border border-red-200 text-sm text-red-700">
+            Não encontramos este grupo. Digite <strong>-comprar</strong> novamente no grupo do WhatsApp para receber um link atualizado.
           </div>
         ) : (
           <div className="space-y-4">
