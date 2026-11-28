@@ -1,14 +1,15 @@
+"use client";
+
 import React, { useState, useEffect } from 'react';
-import Head from 'next/head';
 import Image from 'next/image';
-import { useRouter } from 'next/router';
+import { useRouter } from 'next/navigation';
 import { api } from '@/services/api';
 import { toast, Toaster } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { User, Mail, Phone, Lock, Sparkles, ArrowRight } from 'lucide-react';
+import { User, Mail, Phone, Lock, ArrowRight } from 'lucide-react';
 
-export default function Register() {
+export default function RegisterPage() {
   const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -29,11 +30,9 @@ export default function Register() {
         setPreselectedCount(5);
       }
     } else {
-      if (router.query.builder) {
-        setPreselectedCount(8);
-      }
+      setPreselectedCount(8);
     }
-  }, [router.query]);
+  }, []);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,10 +56,6 @@ export default function Register() {
 
   return (
     <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-[#EAEBFF] p-4">
-      <Head>
-        <title>Cadastro - MinkBot 2.0</title>
-      </Head>
-
       <div className="absolute inset-0 opacity-5 bg-[radial-gradient(#142F54_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
 
       <div className="w-full max-w-md relative z-10 bg-white border border-[#3B67A4]/25 rounded-3xl p-8 shadow-xl text-[#142F54]">

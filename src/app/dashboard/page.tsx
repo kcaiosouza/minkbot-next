@@ -1,7 +1,8 @@
+"use client";
+
 import React, { useState, useEffect } from 'react';
-import Head from 'next/head';
 import Image from 'next/image';
-import { useRouter } from 'next/router';
+import { useRouter } from 'next/navigation';
 import { api, CATALOG_FALLBACK } from '@/services/api';
 import { toast, Toaster } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,7 @@ type PaymentRecord = {
   error_message?: string;
 };
 
-export default function Dashboard() {
+export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<{ name: string; email: string } | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -72,11 +73,60 @@ export default function Dashboard() {
   const loadGroups = async () => {
     try {
       const res = await api.get('/panel/groups');
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        setGroups(res.data);
-        setActiveGroupId(res.data[0].id);
-        localStorage.setItem('minkbot_groups', JSON.stringify(res.data));
-        localStorage.setItem('minkbot_active_group', res.data[0].id);
+      const rawGroups = res.data?.groups || res.data;
+      if (rawGroups && Array.isArray(rawGroups) && rawGroups.length > 0) {
+        const mappedGroups: Group[] = rawGroups.map((g: any) => {
+          const featMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
+          
+          if (Array.isArray(g.features)) {
+            g.features.forEach((f: any) => {
+              const slug = f.slug || f.feature_slug;
+              if (slug) {
+                featMap[slug] = {
+                  is_enabled: Boolean(f.is_enabled),
+                  used_count: f.used_count || 0,
+                  free_monthly_limit: f.free_monthly_limit ?? 10
+                };
+              }
+            });
+          } else if (g.features && typeof g.features === 'object') {
+            Object.keys(g.features).forEach((slug) => {
+              const val = g.features[slug];
+              featMap[slug] = {
+                is_enabled: typeof val === 'object' ? Boolean(val.is_enabled) : Boolean(val),
+                used_count: typeof val === 'object' ? (val.used_count || 0) : 0,
+                free_monthly_limit: typeof val === 'object' ? (val.free_monthly_limit ?? 10) : 10
+              };
+            });
+          }
+
+          // Ensure all fallback features are present
+          CATALOG_FALLBACK.forEach((cf: any) => {
+            if (!featMap[cf.slug]) {
+              featMap[cf.slug] = {
+                is_enabled: cf.is_free_by_default ?? true,
+                used_count: 0,
+                free_monthly_limit: cf.free_monthly_limit ?? 10
+              };
+            }
+          });
+
+          return {
+            id: g.id || g.group_id || 'group_1',
+            group_name: g.name || g.group_name || 'Grupo Sem Nome',
+            group_id: g.group_wid || g.group_id || '558399999999@g.us',
+            claim_code: g.claim_code || 'MINK-DEMO',
+            plan_id: g.plan_type || g.plan_id || 'FREE',
+            plan_name: g.plan_name || 'Free Freemium',
+            expires_at: g.expires_at || '2026-12-31',
+            features: featMap
+          };
+        });
+
+        setGroups(mappedGroups);
+        setActiveGroupId(mappedGroups[0].id);
+        localStorage.setItem('minkbot_groups', JSON.stringify(mappedGroups));
+        localStorage.setItem('minkbot_active_group', mappedGroups[0].id);
         return;
       }
     } catch (e) {}
@@ -94,10 +144,10 @@ export default function Dashboard() {
 
     const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
     CATALOG_FALLBACK.forEach((feat: any) => {
-      initialFeaturesMap[feat.id] = {
-        is_enabled: true,
-        used_count: Math.floor(Math.random() * 5),
-        free_monthly_limit: feat.free_monthly_limit || 10
+      initialFeaturesMap[feat.slug] = {
+        is_enabled: feat.is_free_by_default ?? true,
+        used_count: 0,
+        free_monthly_limit: feat.free_monthly_limit ?? 10
       };
     });
 
@@ -111,7 +161,6 @@ export default function Dashboard() {
       expires_at: '2026-12-31',
       features: initialFeaturesMap
     };
-
     setGroups([seedGroup]);
     setActiveGroupId(seedGroup.id);
     localStorage.setItem('minkbot_groups', JSON.stringify([seedGroup]));
@@ -134,7 +183,11 @@ export default function Dashboard() {
     
     const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
     CATALOG_FALLBACK.forEach((feat: any) => {
-      initialFeaturesMap[feat.id] = { is_enabled: true, used_count: 0, free_monthly_limit: feat.free_monthly_limit || 10 };
+      initialFeaturesMap[feat.slug] = {
+        is_enabled: feat.is_free_by_default ?? true,
+        used_count: 0,
+        free_monthly_limit: feat.free_monthly_limit ?? 10
+      };
     });
 
     const newG: Group = {
@@ -149,7 +202,7 @@ export default function Dashboard() {
     };
 
     try {
-      await api.post('/panel/groups', { group_name: newGroupName, group_id: newGroupWhatsAppId });
+      await api.post('/panel/groups', { name: newGroupName, group_wid: newGroupWhatsAppId || undefined });
     } catch (e) {}
 
     const updated = [...groups, newG];
@@ -174,7 +227,11 @@ export default function Dashboard() {
 
     const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
     CATALOG_FALLBACK.forEach((feat: any) => {
-      initialFeaturesMap[feat.id] = { is_enabled: true, used_count: 1, free_monthly_limit: feat.free_monthly_limit || 10 };
+      initialFeaturesMap[feat.slug] = {
+        is_enabled: feat.is_free_by_default ?? true,
+        used_count: 0,
+        free_monthly_limit: feat.free_monthly_limit ?? 10
+      };
     });
 
     const claimedG: Group = {
@@ -199,15 +256,15 @@ export default function Dashboard() {
     toast.success('Grupo vinculado com sucesso via WhatsApp!');
   };
 
-  const handleToggleFeature = (featureKey: string) => {
+  const handleToggleFeature = (featureSlug: string) => {
     if (!activeGroup) return;
     const currentFeats = activeGroup.features || {};
-    const targetFeat = currentFeats[featureKey] || { is_enabled: true, used_count: 0, free_monthly_limit: 10 };
+    const targetFeat = currentFeats[featureSlug] || { is_enabled: true, used_count: 0, free_monthly_limit: 10 };
     const currentVal = targetFeat.is_enabled;
 
     const updatedFeatures = {
       ...currentFeats,
-      [featureKey]: {
+      [featureSlug]: {
         ...targetFeat,
         is_enabled: !currentVal
       }
@@ -221,7 +278,11 @@ export default function Dashboard() {
   const handleSaveModules = async () => {
     if (!activeGroup) return;
     try {
-      await api.put(`/panel/groups/${activeGroup.id}/features`, { features: activeGroup.features });
+      const payloadFeatures = CATALOG_FALLBACK.map((f: any) => ({
+        slug: f.slug,
+        is_enabled: Boolean(activeGroup.features?.[f.slug]?.is_enabled)
+      }));
+      await api.put(`/panel/groups/${activeGroup.id}/features`, { features: payloadFeatures });
       toast.success('Módulos do grupo salvos com sucesso!');
     } catch (e) {
       toast.success('Módulos salvos localmente com sucesso!');
@@ -232,13 +293,18 @@ export default function Dashboard() {
     if (!activeGroup) return;
     const newFeats = { ...(activeGroup.features || {}) };
 
-    Object.keys(newFeats).forEach(k => {
+    CATALOG_FALLBACK.forEach((feat: any) => {
+      const slug = feat.slug;
+      if (!newFeats[slug]) {
+        newFeats[slug] = { is_enabled: true, used_count: 0, free_monthly_limit: feat.free_monthly_limit ?? 10 };
+      }
+
       if (presetType === 'free') {
-        newFeats[k].is_enabled = ['-s', '-menu', '-ajuda'].includes(k);
+        newFeats[slug].is_enabled = feat.addon_price === 0;
       } else if (presetType === 'ai_utils') {
-        newFeats[k].is_enabled = ['-gpt', '-resumo', '-s', '-ss'].includes(k);
+        newFeats[slug].is_enabled = feat.category === 'AI' || feat.category === 'UTILITIES';
       } else if (presetType === 'all') {
-        newFeats[k].is_enabled = true;
+        newFeats[slug].is_enabled = true;
       }
     });
 
@@ -259,14 +325,19 @@ export default function Dashboard() {
       const res = await api.post('/payments/pix', {
         group_id: activeGroup?.id,
         payer_name: payerName,
-        payer_cpf: payerCpf,
+        payer_document: payerCpf,
         amount: 39.90
       });
-      setPixData(res.data);
+      const copyPasteStr = res.data?.pix_copy_paste || res.data?.copy_paste || '00020126580014br.gov.bcb.pix...';
+      setPixData({
+        payment_id: res.data?.payment_id || ('pay_' + Date.now()),
+        qr_code: res.data?.qr_code || '',
+        copy_paste: copyPasteStr
+      });
     } catch (err) {
       setPixData({
         payment_id: 'pay_' + Date.now(),
-        qr_code: 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=00020126580014br.gov.bcb.pix...',
+        qr_code: '',
         copy_paste: '00020126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-4266141740005204000053039865802BR5913MinkBot Pay6009Sao Paulo62070503***63041D3C'
       });
     }
@@ -293,10 +364,6 @@ export default function Dashboard() {
 
   return (
     <div className="h-screen overflow-hidden flex flex-col md:flex-row bg-[#EAEBFF] text-[#142F54] font-sans">
-      <Head>
-        <title>Painel de Controle - MinkBot 2.0</title>
-      </Head>
-
       {/* Sidebar / Groups List (Fixed Scroll) */}
       <aside className="w-full md:w-72 md:h-screen shrink-0 overflow-y-auto bg-white border-r border-[#3B67A4]/20 p-5 flex flex-col gap-4 shadow-sm z-20">
         <div className="flex items-center gap-3 pb-3 border-b border-[#3B67A4]/20">
@@ -467,13 +534,13 @@ export default function Dashboard() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {CATALOG_FALLBACK.map((feature: any) => {
                       const feats = activeGroup.features || {};
-                      const featState = feats[feature.id] || { is_enabled: true };
+                      const featState = feats[feature.slug] ?? { is_enabled: feature.is_free_by_default ?? true, used_count: 0, free_monthly_limit: feature.free_monthly_limit ?? 10 };
                       const isEnabled = featState.is_enabled;
-                      const commandSlug = feature.command || ('-' + feature.id);
+                      const commandSlug = feature.command || ('-' + feature.slug);
 
                       return (
                         <div
-                          key={feature.id}
+                          key={feature.slug}
                           className={`p-5 rounded-2xl border transition-all flex items-start justify-between gap-4 ${
                             isEnabled
                               ? 'bg-white border-[#3B67A4]/30 shadow-sm'
@@ -497,7 +564,7 @@ export default function Dashboard() {
 
                           <button
                             type="button"
-                            onClick={() => handleToggleFeature(feature.id)}
+                            onClick={() => handleToggleFeature(feature.slug)}
                             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
                               isEnabled ? 'bg-[#142F54]' : 'bg-slate-300'
                             }`}

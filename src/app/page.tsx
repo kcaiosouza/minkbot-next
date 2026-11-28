@@ -1,7 +1,8 @@
+"use client";
+
 import React, { useState, useEffect } from "react";
-import Head from "next/head";
 import Link from "next/link";
-import { useRouter } from "next/router";
+import { useRouter } from "next/navigation";
 import { api, CATALOG_FALLBACK, FULL_PLAN_PRICE, FeatureItem } from "../services/api";
 
 export default function LandingPage() {
@@ -10,14 +11,9 @@ export default function LandingPage() {
   // Status & Live check
   const [statusText, setStatusText] = useState("MinkBot 2.0 Operacional • Latência 42ms");
   const [activeTab, setActiveTab] = useState<string>("TODOS");
-  const [selectedSlugs, setSelectedSlugs] = useState<string[]>([
-    "figurinhasom",
-    "figurinha",
-    "cnpj",
-    "cotacao",
-    "boasvindas",
-    "adedonha",
-  ]);
+  const [selectedSlugs, setSelectedSlugs] = useState<string[]>(
+    CATALOG_FALLBACK.filter((f) => f.addon_price === 0).map((f) => f.slug)
+  );
 
   // Simulator state
   const [simCommand, setSimCommand] = useState("-ss");
@@ -94,18 +90,9 @@ export default function LandingPage() {
   const selectedItems = CATALOG_FALLBACK.filter((f) => selectedSlugs.includes(f.slug));
   const subtotal = selectedItems.reduce((acc, item) => acc + item.addon_price, 0);
   const finalPrice = Math.min(subtotal, FULL_PLAN_PRICE);
-  const discount = subtotal - finalPrice;
 
   return (
     <div className="min-h-screen bg-[#EAEBFF] text-[#142F54] font-sans selection:bg-[#3B67A4] selection:text-white">
-      <Head>
-        <title>MinkBot 2.0 — O Bot de WhatsApp Modular e Inteligente</title>
-        <meta
-          name="description"
-          content="Crie seu bot de WhatsApp personalizado com IA, figurinhas com som, consultas e ferramentas corporativas."
-        />
-      </Head>
-
       {/* Top Live Status & Telemetry Bar */}
       <div className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] border-b border-[#3B67A4]/30 px-4 py-2.5 text-xs sm:text-sm text-white flex flex-wrap items-center justify-center gap-3 text-center shadow-md">
         <span className="flex items-center gap-2">
@@ -118,7 +105,7 @@ export default function LandingPage() {
         </span>
       </div>
 
-      {/* Modern Light Glass Navbar (No "Simulador" link) */}
+      {/* Modern Light Glass Navbar */}
       <header className="sticky top-0 z-50 backdrop-blur-md bg-[#EAEBFF]/85 border-b border-[#3B67A4]/20 px-4 lg:px-12 py-4 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-3">
           <img src="/minkhead.png" alt="MinkBot" className="w-9 h-9 object-contain" />
@@ -553,7 +540,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Pricing Section (Full Ultimate = R$ 39,90/mês) */}
+      {/* Pricing Section */}
       <section id="planos" className="py-20 px-4 lg:px-12 bg-[#EAEBFF] border-t border-[#3B67A4]/20">
         <div className="max-w-7xl mx-auto space-y-12">
           <div className="text-center max-w-2xl mx-auto space-y-4">
@@ -634,7 +621,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Tier 3: Full Ultimate (R$ 39,90/mês) */}
+            {/* Tier 3: Full Ultimate */}
             <div className="bg-gradient-to-br from-[#142F54] to-[#3B67A4] border-2 border-[#3B67A4] rounded-3xl p-8 flex flex-col justify-between shadow-2xl relative transform lg:-translate-y-3 text-white">
               <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-[#3B67A4] text-white font-extrabold text-xs px-4 py-1.5 rounded-full shadow-lg border border-white/30 tracking-wide uppercase">
                 Mais escolhido
@@ -674,7 +661,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Footer (With white inverted minkhead.png) */}
+      {/* Footer */}
       <footer className="bg-[#142F54] border-t border-[#3B67A4]/30 py-12 px-4 lg:px-12 text-center text-xs text-white/70 space-y-4">
         <div className="flex items-center justify-center gap-2 font-black text-white text-base">
           <img src="/minkhead.png" alt="MinkBot" className="w-7 h-7 object-contain brightness-0 invert" />

@@ -1,14 +1,14 @@
+"use client";
+
 import React, { useState } from 'react';
-import Head from 'next/head';
-import Image from 'next/image';
-import { useRouter } from 'next/router';
+import { useRouter } from 'next/navigation';
 import { api } from '@/services/api';
 import { toast, Toaster } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Lock, Mail, ArrowRight, Zap } from 'lucide-react';
 
-export default function Login() {
+export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -50,10 +50,10 @@ export default function Login() {
           plan_name: 'Free Freemium',
           expires_at: '2026-12-31',
           features: {
-            '-s': { is_enabled: true, used_count: 7, free_monthly_limit: 10 },
-            '-ss': { is_enabled: true, used_count: 3, free_monthly_limit: 3 },
-            '-resumo': { is_enabled: true, used_count: 1, free_monthly_limit: 2 },
-            '-gpt': { is_enabled: false, used_count: 0, free_monthly_limit: 5 }
+            's': { is_enabled: true, used_count: 7, free_monthly_limit: 10 },
+            'ss': { is_enabled: true, used_count: 3, free_monthly_limit: 3 },
+            'resumo': { is_enabled: true, used_count: 1, free_monthly_limit: 2 },
+            'gpt': { is_enabled: false, used_count: 0, free_monthly_limit: 5 }
           }
         }
       ];
@@ -67,10 +67,6 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-[#EAEBFF] p-4">
-      <Head>
-        <title>Login - MinkBot 2.0</title>
-      </Head>
-
       <div className="absolute inset-0 opacity-5 bg-[radial-gradient(#142F54_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
 
       <div className="w-full max-w-md relative z-10 bg-white border border-[#3B67A4]/25 rounded-3xl p-8 shadow-xl text-[#142F54]">

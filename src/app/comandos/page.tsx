@@ -1,5 +1,6 @@
+"use client";
+
 import React, { useState } from "react";
-import Head from "next/head";
 import Link from "next/link";
 
 interface CommandItem {
@@ -106,11 +107,6 @@ export default function ComandosPage() {
 
   return (
     <div className="min-h-screen bg-[#EAEBFF] text-[#142F54] font-sans selection:bg-[#3B67A4] selection:text-white">
-      <Head>
-        <title>Comandos • MinkBot 2.0</title>
-        <meta name="description" content="Lista completa de comandos do MinkBot 2.0 para WhatsApp." />
-      </Head>
-
       {/* Navbar */}
       <header className="sticky top-0 z-50 backdrop-blur-md bg-[#EAEBFF]/85 border-b border-[#3B67A4]/20 px-4 lg:px-12 py-4 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-3">
