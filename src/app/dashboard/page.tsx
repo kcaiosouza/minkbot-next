@@ -14,17 +14,6 @@ import {
   Sticker, Search, Shield, Gamepad2, Volume2, Cpu, Wrench
 } from 'lucide-react';
 
-type Group = {
-  id: string;
-  group_name: string;
-  group_id: string;
-  claim_code?: string;
-  plan_id: string;
-  plan_name: string;
-  expires_at: string;
-  features: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }>;
-};
-
 type PaymentRecord = {
   id: string;
   amount: number;
@@ -34,12 +23,25 @@ type PaymentRecord = {
   error_message?: string;
 };
 
+type Group = {
+  id: string;
+  group_name: string;
+  group_id: string;
+  claim_code?: string;
+  plan_id: string;
+  plan_name: string;
+  expires_at: string;
+  features: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }>;
+  payments: PaymentRecord[];
+};
+
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<{ name: string; email: string } | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'modules' | 'limits' | 'subscription'>('modules');
+  const [loadingGroups, setLoadingGroups] = useState(true);
 
   const [showAddGroupModal, setShowAddGroupModal] = useState(false);
   const [showClaimModal, setShowClaimModal] = useState(false);
@@ -51,12 +53,11 @@ export default function DashboardPage() {
   const [payerName, setPayerName] = useState('');
   const [payerCpf, setPayerCpf] = useState('');
   const [pixData, setPixData] = useState<{ qr_code: string; copy_paste: string; payment_id: string } | null>(null);
-  const [paymentsList, setPaymentsList] = useState<PaymentRecord[]>([
-    { id: 'pay_1', amount: 39.90, status: 'APPROVED', created_at: '2026-11-01 14:32' },
-    { id: 'pay_2', amount: 39.90, status: 'FAILED', created_at: '2026-10-15 09:12', error_code: 'INSUFFICIENT_FUNDS', error_message: 'Saldo insuficiente na conta do pagador.' }
-  ]);
 
   useEffect(() => {
+    localStorage.removeItem('minkbot_groups');
+    localStorage.removeItem('minkbot_active_group');
+
     const token = localStorage.getItem('minkbot_token');
     if (!token) {
       router.push('/login');
@@ -70,101 +71,88 @@ export default function DashboardPage() {
     loadGroups();
   }, [router]);
 
-  const loadGroups = async () => {
+  const loadGroups = async (preferredActiveId?: string) => {
+    setLoadingGroups(true);
     try {
       const res = await api.get('/panel/groups');
-      const rawGroups = res.data?.groups || res.data;
-      if (rawGroups && Array.isArray(rawGroups) && rawGroups.length > 0) {
-        const mappedGroups: Group[] = rawGroups.map((g: any) => {
-          const featMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
-          
-          if (Array.isArray(g.features)) {
-            g.features.forEach((f: any) => {
-              const slug = f.slug || f.feature_slug;
-              if (slug) {
-                featMap[slug] = {
-                  is_enabled: Boolean(f.is_enabled),
-                  used_count: f.used_count || 0,
-                  free_monthly_limit: f.free_monthly_limit ?? 10
-                };
-              }
-            });
-          } else if (g.features && typeof g.features === 'object') {
-            Object.keys(g.features).forEach((slug) => {
-              const val = g.features[slug];
-              featMap[slug] = {
-                is_enabled: typeof val === 'object' ? Boolean(val.is_enabled) : Boolean(val),
-                used_count: typeof val === 'object' ? (val.used_count || 0) : 0,
-                free_monthly_limit: typeof val === 'object' ? (val.free_monthly_limit ?? 10) : 10
-              };
-            });
-          }
-
-          // Ensure all fallback features are present
-          CATALOG_FALLBACK.forEach((cf: any) => {
-            if (!featMap[cf.slug]) {
-              featMap[cf.slug] = {
-                is_enabled: cf.is_free_by_default ?? true,
-                used_count: 0,
-                free_monthly_limit: cf.free_monthly_limit ?? 10
-              };
-            }
+      const rawGroups = Array.isArray(res.data?.groups) ? res.data.groups : (Array.isArray(res.data) ? res.data : []);
+      
+      const mappedGroups: Group[] = rawGroups.map((g: any) => {
+        const usageMap: Record<string, number> = {};
+        if (Array.isArray(g.usages)) {
+          g.usages.forEach((u: any) => {
+            if (u.command_slug) usageMap[u.command_slug] = u.count || 0;
           });
+        }
 
-          return {
-            id: g.id || g.group_id || 'group_1',
-            group_name: g.name || g.group_name || 'Grupo Sem Nome',
-            group_id: g.group_wid || g.group_id || '558399999999@g.us',
-            claim_code: g.claim_code || 'MINK-DEMO',
-            plan_id: g.plan_type || g.plan_id || 'FREE',
-            plan_name: g.plan_name || 'Free Freemium',
-            expires_at: g.expires_at || '2026-12-31',
-            features: featMap
+        const featMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
+        const apiFeatures = Array.isArray(g.features) ? g.features : [];
+
+        CATALOG_FALLBACK.forEach((cf: any) => {
+          const found = apiFeatures.find((f: any) => (f.slug || f.feature_slug || f.feature?.slug) === cf.slug);
+          const customLimit = found?.custom_monthly_limit ?? found?.feature?.free_monthly_limit ?? cf.free_monthly_limit ?? 10;
+          const isEnabled = found ? Boolean(found.is_enabled) : (cf.is_free_by_default ?? true);
+          const used = usageMap[cf.slug] ?? 0;
+
+          featMap[cf.slug] = {
+            is_enabled: isEnabled,
+            used_count: used,
+            free_monthly_limit: customLimit
           };
         });
 
-        setGroups(mappedGroups);
-        setActiveGroupId(mappedGroups[0].id);
-        localStorage.setItem('minkbot_groups', JSON.stringify(mappedGroups));
-        localStorage.setItem('minkbot_active_group', mappedGroups[0].id);
+        const paymentsMapped: PaymentRecord[] = Array.isArray(g.payments) ? g.payments.map((p: any) => ({
+          id: p.id || ('pay_' + Math.random()),
+          amount: Number(p.amount || 39.90),
+          status: p.status || 'PENDING',
+          created_at: p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : 'Agora',
+          error_code: p.error_code,
+          error_message: p.error_message
+        })) : [];
+
+        let planName = 'Free Freemium';
+        if (g.plan_type === 'FULL') planName = 'MinkBot Full Ilimitado';
+        else if (g.plan_type === 'CUSTOM') planName = 'Plano Personalizado';
+
+        let expiresStr = 'Sem expiração (Free)';
+        if (g.plan_expires_at) {
+          expiresStr = new Date(g.plan_expires_at).toLocaleDateString('pt-BR');
+        }
+
+        return {
+          id: g.id || g.group_id || 'group_1',
+          group_name: g.name || g.group_name || 'Grupo Sem Nome',
+          group_id: g.group_wid || g.group_id || '558399999999@g.us',
+          claim_code: g.claim_code || '',
+          plan_id: g.plan_type || g.plan_id || 'FREE',
+          plan_name: planName,
+          expires_at: expiresStr,
+          features: featMap,
+          payments: paymentsMapped
+        };
+      });
+
+      setGroups(mappedGroups);
+      if (mappedGroups.length > 0) {
+        const targetId = preferredActiveId || activeGroupId || mappedGroups[0].id;
+        const exists = mappedGroups.some(g => g.id === targetId);
+        setActiveGroupId(exists ? targetId : mappedGroups[0].id);
+      } else {
+        setActiveGroupId(null);
+      }
+    } catch (err: any) {
+      if (err.response?.status === 401) {
+        localStorage.removeItem('minkbot_token');
+        localStorage.removeItem('minkbot_user');
+        router.push('/login');
         return;
       }
-    } catch (e) {}
-
-    const localGroups = localStorage.getItem('minkbot_groups');
-    if (localGroups) {
-      try {
-        const parsed = JSON.parse(localGroups);
-        setGroups(parsed);
-        const savedActive = localStorage.getItem('minkbot_active_group');
-        setActiveGroupId(savedActive || parsed[0]?.id || null);
-        return;
-      } catch (e) {}
+      setGroups([]);
+      setActiveGroupId(null);
+      toast.error('Não foi possível carregar seus grupos.');
+    } finally {
+      setLoadingGroups(false);
     }
-
-    const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
-    CATALOG_FALLBACK.forEach((feat: any) => {
-      initialFeaturesMap[feat.slug] = {
-        is_enabled: feat.is_free_by_default ?? true,
-        used_count: 0,
-        free_monthly_limit: feat.free_monthly_limit ?? 10
-      };
-    });
-
-    const seedGroup: Group = {
-      id: 'group_demo_1',
-      group_name: 'Grupo da Galera',
-      group_id: '558399999999@g.us',
-      claim_code: 'MINK-GALERA',
-      plan_id: 'FREE',
-      plan_name: 'Free Freemium',
-      expires_at: '2026-12-31',
-      features: initialFeaturesMap
-    };
-    setGroups([seedGroup]);
-    setActiveGroupId(seedGroup.id);
-    localStorage.setItem('minkbot_groups', JSON.stringify([seedGroup]));
-    localStorage.setItem('minkbot_active_group', seedGroup.id);
   };
 
   const handleLogout = () => {
@@ -174,47 +162,37 @@ export default function DashboardPage() {
     router.push('/login');
   };
 
-  const activeGroup = groups.find(g => g.id === activeGroupId) || groups[0];
+  const activeGroup = groups.find(g => g.id === activeGroupId) || null;
 
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newGroupName.trim()) return;
-    const randomCode = 'MINK-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-    
-    const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
-    CATALOG_FALLBACK.forEach((feat: any) => {
-      initialFeaturesMap[feat.slug] = {
-        is_enabled: feat.is_free_by_default ?? true,
-        used_count: 0,
-        free_monthly_limit: feat.free_monthly_limit ?? 10
-      };
-    });
 
-    const newG: Group = {
-      id: 'group_' + Date.now(),
-      group_name: newGroupName,
-      group_id: newGroupWhatsAppId || '55839' + Math.floor(10000000 + Math.random() * 90000000) + '@g.us',
-      claim_code: randomCode,
-      plan_id: 'FREE',
-      plan_name: 'Free Freemium',
-      expires_at: '2026-12-31',
-      features: initialFeaturesMap
-    };
+    let selectedFeatures: string[] = [];
+    const preselected = localStorage.getItem('minkbot_preselected_features');
+    if (preselected) {
+      try {
+        const parsed = JSON.parse(preselected);
+        if (Array.isArray(parsed)) selectedFeatures = parsed;
+      } catch (e) {}
+    }
 
     try {
-      await api.post('/panel/groups', { name: newGroupName, group_wid: newGroupWhatsAppId || undefined });
-    } catch (e) {}
+      const res = await api.post('/panel/groups', {
+        name: newGroupName.trim(),
+        group_wid: newGroupWhatsAppId.trim() || undefined,
+        selected_features: selectedFeatures.length > 0 ? selectedFeatures : undefined
+      });
 
-    const updated = [...groups, newG];
-    setGroups(updated);
-    setActiveGroupId(newG.id);
-    localStorage.setItem('minkbot_groups', JSON.stringify(updated));
-    localStorage.setItem('minkbot_active_group', newG.id);
-
-    setNewGroupName('');
-    setNewGroupWhatsAppId('');
-    setShowAddGroupModal(false);
-    toast.success(`Grupo criado! Código de vínculo: ${randomCode}`);
+      localStorage.removeItem('minkbot_preselected_features');
+      setNewGroupName('');
+      setNewGroupWhatsAppId('');
+      setShowAddGroupModal(false);
+      toast.success('Grupo criado com sucesso!');
+      await loadGroups(res.data?.group?.id);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Erro ao criar grupo.');
+    }
   };
 
   const handleClaimGroup = async (e: React.FormEvent) => {
@@ -222,38 +200,17 @@ export default function DashboardPage() {
     if (!claimCodeInput.trim()) return;
 
     try {
-      await api.post('/panel/groups/claim', { claim_code: claimCodeInput });
-    } catch (e) {}
+      const res = await api.post('/panel/groups/claim', {
+        claim_code: claimCodeInput.trim().toUpperCase()
+      });
 
-    const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
-    CATALOG_FALLBACK.forEach((feat: any) => {
-      initialFeaturesMap[feat.slug] = {
-        is_enabled: feat.is_free_by_default ?? true,
-        used_count: 0,
-        free_monthly_limit: feat.free_monthly_limit ?? 10
-      };
-    });
-
-    const claimedG: Group = {
-      id: 'group_' + Date.now(),
-      group_name: `Grupo Vinculado (${claimCodeInput})`,
-      group_id: '558388888888@g.us',
-      claim_code: claimCodeInput,
-      plan_id: 'FREE',
-      plan_name: 'Free Freemium',
-      expires_at: '2026-12-31',
-      features: initialFeaturesMap
-    };
-
-    const updated = [...groups, claimedG];
-    setGroups(updated);
-    setActiveGroupId(claimedG.id);
-    localStorage.setItem('minkbot_groups', JSON.stringify(updated));
-    localStorage.setItem('minkbot_active_group', claimedG.id);
-
-    setClaimCodeInput('');
-    setShowClaimModal(false);
-    toast.success('Grupo vinculado com sucesso via WhatsApp!');
+      setClaimCodeInput('');
+      setShowClaimModal(false);
+      toast.success('Grupo vinculado com sucesso!');
+      await loadGroups(res.data?.group?.id);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Código de vínculo inválido ou não encontrado.');
+    }
   };
 
   const handleToggleFeature = (featureSlug: string) => {
@@ -272,7 +229,6 @@ export default function DashboardPage() {
 
     const updatedGroups = groups.map(g => g.id === activeGroup.id ? { ...g, features: updatedFeatures } : g);
     setGroups(updatedGroups);
-    localStorage.setItem('minkbot_groups', JSON.stringify(updatedGroups));
   };
 
   const handleSaveModules = async () => {
@@ -284,8 +240,8 @@ export default function DashboardPage() {
       }));
       await api.put(`/panel/groups/${activeGroup.id}/features`, { features: payloadFeatures });
       toast.success('Módulos do grupo salvos com sucesso!');
-    } catch (e) {
-      toast.success('Módulos salvos localmente com sucesso!');
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Erro ao salvar módulos.');
     }
   };
 
@@ -310,7 +266,6 @@ export default function DashboardPage() {
 
     const updatedGroups = groups.map(g => g.id === activeGroup.id ? { ...g, features: newFeats } : g);
     setGroups(updatedGroups);
-    localStorage.setItem('minkbot_groups', JSON.stringify(updatedGroups));
     toast.success('Preset aplicado com sucesso!');
   };
 
@@ -326,7 +281,8 @@ export default function DashboardPage() {
         group_id: activeGroup?.id,
         payer_name: payerName,
         payer_document: payerCpf,
-        amount: 39.90
+        amount: 39.90,
+        plan_type: 'FULL'
       });
       const copyPasteStr = res.data?.pix_copy_paste || res.data?.copy_paste || '00020126580014br.gov.bcb.pix...';
       setPixData({
@@ -334,15 +290,11 @@ export default function DashboardPage() {
         qr_code: res.data?.qr_code || '',
         copy_paste: copyPasteStr
       });
-    } catch (err) {
-      setPixData({
-        payment_id: 'pay_' + Date.now(),
-        qr_code: '',
-        copy_paste: '00020126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-4266141740005204000053039865802BR5913MinkBot Pay6009Sao Paulo62070503***63041D3C'
-      });
+      toast.success('QR Code Pix gerado com sucesso!');
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || err.response?.data?.details || 'Erro ao gerar cobrança Pix.');
+      await loadGroups(activeGroup?.id);
     }
-
-    toast.success('QR Code Pix gerado com sucesso!');
   };
 
   const copyToClipboard = (text: string) => {
@@ -361,6 +313,17 @@ export default function DashboardPage() {
       default: return <Wrench className="w-4 h-4 text-[#142F54]" />;
     }
   };
+
+  const limitedFeaturesList = CATALOG_FALLBACK.filter((f: any) => (f.free_monthly_limit ?? 0) > 0);
+  let reachedLimitCount = 0;
+  if (activeGroup) {
+    limitedFeaturesList.forEach((f: any) => {
+      const st = activeGroup.features[f.slug];
+      const used = st?.used_count ?? 0;
+      const limit = st?.free_monthly_limit ?? f.free_monthly_limit ?? 10;
+      if (used >= limit) reachedLimitCount++;
+    });
+  }
 
   return (
     <div className="h-screen overflow-hidden flex flex-col md:flex-row bg-[#EAEBFF] text-[#142F54] font-sans">
@@ -382,33 +345,41 @@ export default function DashboardPage() {
           </h2>
         </div>
 
-        <div className="space-y-2 flex-1 overflow-y-auto">
-          {groups.map((g) => {
-            const isActive = g.id === activeGroupId;
-            return (
-              <div
-                key={g.id}
-                onClick={() => setActiveGroupId(g.id)}
-                className={`p-3.5 rounded-2xl cursor-pointer transition-all border ${
-                  isActive
-                    ? 'bg-gradient-to-r from-[#142F54] to-[#3B67A4] text-white border-[#142F54] shadow-md'
-                    : 'bg-[#EAEBFF]/40 border-[#3B67A4]/20 hover:bg-[#EAEBFF] text-[#142F54]'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className={`font-semibold text-sm truncate ${isActive ? 'text-white' : 'text-[#142F54]'}`}>{g.group_name}</span>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isActive ? 'bg-white/20 text-white' : 'bg-[#3B67A4]/15 text-[#3B67A4]'}`}>
-                    {g.plan_id || 'FREE'}
-                  </span>
+        {loadingGroups ? (
+          <div className="text-xs text-[#3B67A4] py-4 text-center">Carregando grupos...</div>
+        ) : groups.length === 0 ? (
+          <div className="p-3 bg-[#EAEBFF]/60 rounded-xl border border-[#3B67A4]/20 text-xs text-[#3B67A4] text-center">
+            Nenhum grupo vinculado à sua conta ainda.
+          </div>
+        ) : (
+          <div className="space-y-2 flex-1 overflow-y-auto">
+            {groups.map((g) => {
+              const isActive = g.id === activeGroupId;
+              return (
+                <div
+                  key={g.id}
+                  onClick={() => setActiveGroupId(g.id)}
+                  className={`p-3.5 rounded-2xl cursor-pointer transition-all border ${
+                    isActive
+                      ? 'bg-gradient-to-r from-[#142F54] to-[#3B67A4] text-white border-[#142F54] shadow-md'
+                      : 'bg-[#EAEBFF]/40 border-[#3B67A4]/20 hover:bg-[#EAEBFF] text-[#142F54]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className={`font-semibold text-sm truncate ${isActive ? 'text-white' : 'text-[#142F54]'}`}>{g.group_name}</span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isActive ? 'bg-white/20 text-white' : 'bg-[#3B67A4]/15 text-[#3B67A4]'}`}>
+                      {g.plan_id || 'FREE'}
+                    </span>
+                  </div>
+                  <p className={`text-xs font-mono truncate ${isActive ? 'text-blue-100/80' : 'text-[#3B67A4]'}`}>{g.group_id}</p>
+                  {g.claim_code && (
+                    <p className={`text-[10px] mt-1 font-mono ${isActive ? 'text-yellow-300' : 'text-amber-700'}`}>Código: {g.claim_code}</p>
+                  )}
                 </div>
-                <p className={`text-xs font-mono truncate ${isActive ? 'text-blue-100/80' : 'text-[#3B67A4]'}`}>{g.group_id}</p>
-                {g.claim_code && (
-                  <p className={`text-[10px] mt-1 font-mono ${isActive ? 'text-yellow-300' : 'text-amber-700'}`}>Código: {g.claim_code}</p>
-                )}
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="space-y-2 pt-2 border-t border-[#3B67A4]/20">
           <Button
@@ -470,9 +441,9 @@ export default function DashboardPage() {
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-xs font-bold uppercase tracking-wider bg-amber-500/15 text-amber-800 px-2.5 py-0.5 rounded-full border border-amber-500/30">
-                      Plano Atual: {activeGroup.plan_name || 'Free Freemium'}
+                      Plano Atual: {activeGroup.plan_name}
                     </span>
-                    <span className="text-xs text-[#3B67A4]">Expira em: {activeGroup.expires_at || '31/12/2026'}</span>
+                    <span className="text-xs text-[#3B67A4]">Expira em: {activeGroup.expires_at}</span>
                   </div>
                   <h2 className="text-2xl font-black text-[#142F54]">{activeGroup.group_name}</h2>
                   <p className="text-xs text-[#3B67A4] font-mono mt-1">ID: {activeGroup.group_id} | Claim: {activeGroup.claim_code || 'MINK-DEMO'}</p>
@@ -585,49 +556,52 @@ export default function DashboardPage() {
               {/* TAB 2: LIMITS */}
               {activeTab === 'limits' && (
                 <div className="space-y-6">
-                  <div className="p-4 bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-red-500/15 border border-amber-500/40 rounded-2xl flex items-center gap-3">
-                    <div className="p-2 bg-amber-500/20 rounded-xl text-amber-700">
-                      <AlertTriangle className="h-6 w-6" />
+                  {activeGroup.plan_id === 'FREE' && reachedLimitCount > 0 && (
+                    <div className="p-4 bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-red-500/15 border border-amber-500/40 rounded-2xl flex items-center gap-3">
+                      <div className="p-2 bg-amber-500/20 rounded-xl text-amber-700">
+                        <AlertTriangle className="h-6 w-6" />
+                      </div>
+                      <div className="flex-1">
+                        <p className="text-sm font-bold text-amber-900">
+                          Cota gratuita atingida em 1 ou mais módulos. Desbloqueie uso ilimitado por R$ 39,90/mês.
+                        </p>
+                        <p className="text-xs text-amber-800/80">Atualize para o plano completo e nunca mais fique sem recursos no grupo.</p>
+                      </div>
+                      <Button
+                        onClick={() => setActiveTab('subscription')}
+                        className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-sm"
+                      >
+                        Desbloquear Ilimitado
+                      </Button>
                     </div>
-                    <div className="flex-1">
-                      <p className="text-sm font-bold text-amber-900">
-                        Cota gratuita atingida em 1 módulo. Desbloqueie uso ilimitado por R$ 39,90/mês.
-                      </p>
-                      <p className="text-xs text-amber-800/80">Atualize para o plano completo e nunca mais fique sem figurinhas ou resumos de IA no grupo.</p>
-                    </div>
-                    <Button
-                      onClick={() => setActiveTab('subscription')}
-                      className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-sm"
-                    >
-                      Desbloquear Ilimitado
-                    </Button>
-                  </div>
+                  )}
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {[
-                      { name: 'Figurinhas (-s)', used: 7, limit: 10, unit: 'usados este mês' },
-                      { name: 'Figurinha com Som (-ss)', used: 3, limit: 3, unit: '(Limite Atingido!)', alert: true },
-                      { name: 'Resumo IA (-resumo)', used: 1, limit: 2, unit: 'usados este mês' },
-                    ].map((item, idx) => {
-                      const pct = Math.min(100, Math.round((item.used / item.limit) * 100));
+                    {limitedFeaturesList.map((f: any) => {
+                      const st = activeGroup.features[f.slug] || { used_count: 0, free_monthly_limit: f.free_monthly_limit ?? 10 };
+                      const used = st.used_count;
+                      const limit = st.free_monthly_limit;
+                      const isAlert = used >= limit;
+                      const pct = Math.min(100, Math.round((used / limit) * 100));
+
                       return (
-                        <div key={idx} className="bg-white border border-[#3B67A4]/20 p-5 rounded-2xl shadow-sm space-y-3">
+                        <div key={f.slug} className="bg-white border border-[#3B67A4]/20 p-5 rounded-2xl shadow-sm space-y-3">
                           <div className="flex items-center justify-between">
-                            <h4 className="font-bold text-sm text-[#142F54]">{item.name}</h4>
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${item.alert ? 'bg-red-500/15 text-red-700 border border-red-500/30' : 'bg-[#EAEBFF] text-[#3B67A4]'}`}>
-                              {item.used} / {item.limit}
+                            <h4 className="font-bold text-sm text-[#142F54]">{f.name}</h4>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isAlert ? 'bg-red-500/15 text-red-700 border border-red-500/30' : 'bg-[#EAEBFF] text-[#3B67A4]'}`}>
+                              {used} / {limit}
                             </span>
                           </div>
 
                           <div className="w-full bg-[#EAEBFF] h-2.5 rounded-full overflow-hidden border border-[#3B67A4]/20">
                             <div
-                              className={`h-full rounded-full ${item.alert ? 'bg-red-500' : 'bg-gradient-to-r from-[#142F54] to-[#3B67A4]'}`}
+                              className={`h-full rounded-full ${isAlert ? 'bg-red-500' : 'bg-gradient-to-r from-[#142F54] to-[#3B67A4]'}`}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
 
                           <p className="text-[11px] text-[#3B67A4]">
-                            {item.used} de {item.limit} {item.unit}
+                            {used} de {limit} usados este mês {isAlert ? '(Limite Atingido!)' : ''}
                           </p>
                         </div>
                       );
@@ -643,12 +617,12 @@ export default function DashboardPage() {
                     <div className="space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold uppercase tracking-wider bg-white/20 text-white px-3 py-1 rounded-full border border-white/30">
-                          {activeGroup.plan_name || 'Free Freemium'}
+                          {activeGroup.plan_name}
                         </span>
                       </div>
                       <h3 className="text-xl font-black text-white">Assinatura MinkBot Full</h3>
                       <p className="text-xs text-blue-100/80 max-w-lg">
-                        Tenha todos os 39 comandos liberados sem limites de cota mensal para o grupo <strong className="text-white">{activeGroup.group_name}</strong> por apenas R$ 39,90/mês.
+                        Tenha todos os comandos liberados sem limites de cota mensal para o grupo <strong className="text-white">{activeGroup.group_name}</strong> por apenas R$ 39,90/mês.
                       </p>
                     </div>
 
@@ -676,31 +650,39 @@ export default function DashboardPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#3B67A4]/10">
-                          {paymentsList.map((pay) => (
-                            <tr key={pay.id} className="hover:bg-[#EAEBFF]/50">
-                              <td className="py-3 font-mono text-[#142F54]">{pay.id}</td>
-                              <td className="py-3 font-semibold">R$ {pay.amount.toFixed(2)}</td>
-                              <td className="py-3">
-                                <span className={`px-2.5 py-1 rounded-full font-bold text-[10px] ${
-                                  pay.status === 'APPROVED' ? 'bg-green-500/15 text-green-700 border border-green-500/30' :
-                                  pay.status === 'PENDING' ? 'bg-amber-500/15 text-amber-700 border border-amber-500/30' :
-                                  'bg-red-500/15 text-red-700 border border-red-500/30'
-                                }`}>
-                                  {pay.status}
-                                </span>
-                              </td>
-                              <td className="py-3 text-[#3B67A4]">{pay.created_at}</td>
-                              <td className="py-3 text-[#142F54]">
-                                {pay.error_code ? (
-                                  <span className="text-red-600 font-mono" title={pay.error_message}>
-                                    [{pay.error_code}] {pay.error_message}
-                                  </span>
-                                ) : (
-                                  <span className="text-green-700 font-medium">Aprovado com sucesso</span>
-                                )}
+                          {activeGroup.payments.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-6 text-center text-[#3B67A4]">
+                                Nenhum pagamento registrado para este grupo ainda.
                               </td>
                             </tr>
-                          ))}
+                          ) : (
+                            activeGroup.payments.map((pay) => (
+                              <tr key={pay.id} className="hover:bg-[#EAEBFF]/50">
+                                <td className="py-3 font-mono text-[#142F54]">{pay.id}</td>
+                                <td className="py-3 font-semibold">R$ {pay.amount.toFixed(2)}</td>
+                                <td className="py-3">
+                                  <span className={`px-2.5 py-1 rounded-full font-bold text-[10px] ${
+                                    pay.status === 'APPROVED' ? 'bg-green-500/15 text-green-700 border border-green-500/30' :
+                                    pay.status === 'PENDING' ? 'bg-amber-500/15 text-amber-700 border border-amber-500/30' :
+                                    'bg-red-500/15 text-red-700 border border-red-500/30'
+                                  }`}>
+                                    {pay.status}
+                                  </span>
+                                </td>
+                                <td className="py-3 text-[#3B67A4]">{pay.created_at}</td>
+                                <td className="py-3 text-[#142F54]">
+                                  {pay.error_code ? (
+                                    <span className="text-red-600 font-mono" title={pay.error_message}>
+                                      [{pay.error_code}] {pay.error_message}
+                                    </span>
+                                  ) : (
+                                    <span className="text-green-700 font-medium">Aprovado com sucesso</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -709,11 +691,32 @@ export default function DashboardPage() {
               )}
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center h-96 text-center">
-              <p className="text-[#3B67A4] mb-4">Nenhum grupo selecionado.</p>
-              <Button onClick={() => setShowAddGroupModal(true)} className="bg-[#142F54] text-white">
-                Adicionar Primeiro Grupo
-              </Button>
+            <div className="max-w-2xl mx-auto my-12 bg-white border border-[#3B67A4]/25 rounded-3xl p-8 shadow-xl text-center space-y-6">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#142F54] to-[#3B67A4] mx-auto flex items-center justify-center">
+                <img src="/minkhead.png" alt="MinkBot" className="w-10 h-10 object-contain brightness-0 invert" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-2xl font-bold text-[#142F54]">Bem-vindo ao seu Painel MinkBot!</h2>
+                <p className="text-sm text-[#3B67A4] max-w-md mx-auto">
+                  Sua conta está pronta. Agora vincule seu grupo de WhatsApp usando o comando <code className="bg-[#EAEBFF] px-2 py-0.5 rounded font-mono text-[#142F54] font-bold">-vincular</code> no grupo ou cadastre um novo grupo abaixo.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+                <Button
+                  onClick={() => setShowClaimModal(true)}
+                  className="bg-[#142F54] hover:bg-[#1b3963] text-white font-semibold py-3 px-6 rounded-2xl shadow-md"
+                >
+                  Vincular Grupo com Código (-vincular)
+                </Button>
+                <Button
+                  onClick={() => setShowAddGroupModal(true)}
+                  variant="outline"
+                  className="bg-white border-[#3B67A4]/40 hover:bg-[#EAEBFF] text-[#142F54] font-semibold py-3 px-6 rounded-2xl"
+                >
+                  Criar Novo Grupo
+                </Button>
+              </div>
             </div>
           )}
         </main>
@@ -840,16 +843,16 @@ export default function DashboardPage() {
                   <Copy className="h-4 w-4 mr-2" /> Copiar Pix Copia e Cola
                 </Button>
                 <Button
-                  onClick={() => {
+                  onClick={async () => {
+                    await loadGroups(activeGroup?.id);
                     setShowPixModal(false);
                     setPixData(null);
-                    setPaymentsList([{ id: pixData.payment_id, amount: 39.90, status: 'APPROVED', created_at: 'Agora mesmo' }, ...paymentsList]);
-                    toast.success('Pagamento confirmado com sucesso! Plano liberado.');
+                    toast.success('Status de pagamento atualizado.');
                   }}
                   variant="outline"
-                  className="w-full border-green-600 text-green-700 hover:bg-green-50 text-xs"
+                  className="w-full border-[#142F54] text-[#142F54] hover:bg-[#EAEBFF] text-xs font-semibold"
                 >
-                  Simular Aprovação do Pagamento
+                  Já paguei / Atualizar Status
                 </Button>
               </div>
             )}

@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { api } from '@/services/api';
 import { toast, Toaster } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Lock, Mail, ArrowRight, Zap } from 'lucide-react';
+import { Lock, Mail, ArrowRight } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,50 +20,21 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const response = await api.post('/auth/login', { email, password });
-      const { token, user } = response.data;
-      localStorage.setItem('minkbot_token', token || 'mink_token_mock_123');
-      localStorage.setItem('minkbot_user', JSON.stringify(user || { email, name: email.split('@')[0] }));
-      toast.success('Login realizado com sucesso!');
-      router.push('/dashboard');
+      if (response.data?.token) {
+        localStorage.removeItem('minkbot_groups');
+        localStorage.removeItem('minkbot_active_group');
+        localStorage.setItem('minkbot_token', response.data.token);
+        localStorage.setItem('minkbot_user', JSON.stringify(response.data.user));
+        toast.success('Login realizado com sucesso!');
+        router.push('/dashboard');
+      } else {
+        toast.error('Token não retornado pelo servidor.');
+      }
     } catch (err: any) {
-      localStorage.setItem('minkbot_token', 'mink_token_offline_fallback');
-      localStorage.setItem('minkbot_user', JSON.stringify({ email: email || 'admin@minkbot.com', name: 'Admin Demo' }));
-      toast.success('Modo Offline: Login simulado com sucesso!');
-      router.push('/dashboard');
+      toast.error(err.response?.data?.error || 'E-mail ou senha inválidos.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleDemoMode = () => {
-    localStorage.setItem('minkbot_token', 'mink_demo_token_xyz');
-    localStorage.setItem('minkbot_user', JSON.stringify({ name: 'Usuário Demonstração', email: 'demo@minkbot.com' }));
-    
-    const existingGroups = localStorage.getItem('minkbot_groups');
-    if (!existingGroups) {
-      const sampleGroups = [
-        {
-          id: 'group_demo_1',
-          group_name: 'Grupo da Galera',
-          group_id: '558399999999@g.us',
-          claim_code: 'MINK-GALERA',
-          plan_id: 'FREE',
-          plan_name: 'Free Freemium',
-          expires_at: '2026-12-31',
-          features: {
-            's': { is_enabled: true, used_count: 7, free_monthly_limit: 10 },
-            'ss': { is_enabled: true, used_count: 3, free_monthly_limit: 3 },
-            'resumo': { is_enabled: true, used_count: 1, free_monthly_limit: 2 },
-            'gpt': { is_enabled: false, used_count: 0, free_monthly_limit: 5 }
-          }
-        }
-      ];
-      localStorage.setItem('minkbot_groups', JSON.stringify(sampleGroups));
-      localStorage.setItem('minkbot_active_group', sampleGroups[0].id);
-    }
-
-    toast.success('Demonstração Instantânea ativada com sucesso!');
-    router.push('/dashboard');
   };
 
   return (
@@ -124,21 +96,11 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        <div className="mt-6 pt-6 border-t border-[#3B67A4]/20 space-y-3">
-          <Button
-            onClick={handleDemoMode}
-            variant="outline"
-            className="w-full bg-[#EAEBFF]/60 border-[#3B67A4]/40 hover:bg-[#EAEBFF] text-[#142F54] font-medium py-2.5 rounded-xl transition-all flex items-center justify-center gap-2"
-          >
-            <Zap className="h-4 w-4 text-amber-600" /> Modo Demonstração Instantânea
-          </Button>
-
-          <div className="text-center text-xs text-[#3B67A4]">
-            Não tem uma conta?{' '}
-            <a href="/register" className="text-[#142F54] font-semibold hover:underline">
-              Cadastre-se grátis
-            </a>
-          </div>
+        <div className="mt-6 pt-6 border-t border-[#3B67A4]/20 text-center text-xs text-[#3B67A4]">
+          Não tem uma conta?{' '}
+          <a href="/register" className="text-[#142F54] font-semibold hover:underline">
+            Cadastre-se grátis
+          </a>
         </div>
       </div>
       <Toaster position="top-center" />

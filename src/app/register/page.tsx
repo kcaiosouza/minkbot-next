@@ -26,11 +26,7 @@ export default function RegisterPage() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           setPreselectedCount(parsed.length);
         }
-      } catch (e) {
-        setPreselectedCount(5);
-      }
-    } else {
-      setPreselectedCount(8);
+      } catch (e) {}
     }
   }, []);
 
@@ -39,16 +35,18 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       const response = await api.post('/auth/register', { name, email, phone, password });
-      const { token, user } = response.data;
-      localStorage.setItem('minkbot_token', token || 'mink_token_reg_123');
-      localStorage.setItem('minkbot_user', JSON.stringify(user || { name, email, phone }));
-      toast.success('Conta criada com sucesso!');
-      router.push('/dashboard');
+      if (response.data?.token) {
+        localStorage.removeItem('minkbot_groups');
+        localStorage.removeItem('minkbot_active_group');
+        localStorage.setItem('minkbot_token', response.data.token);
+        localStorage.setItem('minkbot_user', JSON.stringify(response.data.user));
+        toast.success('Conta criada com sucesso!');
+        router.push('/dashboard');
+      } else {
+        toast.error('Token não retornado pelo servidor.');
+      }
     } catch (err: any) {
-      localStorage.setItem('minkbot_token', 'mink_token_offline_fallback');
-      localStorage.setItem('minkbot_user', JSON.stringify({ name: name || 'Novo Usuário', email: email || 'user@minkbot.com', phone }));
-      toast.success('Modo Offline: Cadastro simulado com sucesso!');
-      router.push('/dashboard');
+      toast.error(err.response?.data?.error || 'Erro ao criar conta. Verifique os dados informados.');
     } finally {
       setLoading(false);
     }
