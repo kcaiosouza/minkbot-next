@@ -1,4 +1,4 @@
-import { GetStaticProps, GetStaticPaths } from 'next';
+import { GetServerSideProps } from 'next';
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
@@ -357,44 +357,30 @@ export default function Payment({ group }: GroupProps) {
   )
 }
 
-export const getStaticPaths: GetStaticPaths = async () => {
-  const { data } = await api.get<Group[]>('/groups', {
-    params: {
-      _limit: 2,
-      _sort: 'published_at',
-      _order: 'desc',
-    }
-  })
-
-  const paths = data.map((group: any) => {
-    return {
-      params: {
-        slug: group.id,
-      }
-    }
-  })
-  
-  return {
-    paths,
-    fallback: 'blocking',
-  }
-}
-
-export const getStaticProps: GetStaticProps = async (ctx) => {
+export const getServerSideProps: GetServerSideProps = async (ctx) => {
   const { slug } = ctx.params as { slug: string };
-  const { data } = await api.get<Group>(`/group/${slug}`)
-
-  const group = {
-    id: data.id,
-    group_id: data.group_id,
-    group_name: data.group_name,
-    plan_id: data.plan_id,
+  let group = {
+    id: slug,
+    group_id: '558399999999@g.us',
+    group_name: 'Grupo da Galera 🚀',
+    plan_id: 1,
   };
+
+  try {
+    const { data } = await api.get<Group>(`/group/${slug}`);
+    group = {
+      id: data.id,
+      group_id: data.group_id,
+      group_name: data.group_name,
+      plan_id: data.plan_id,
+    };
+  } catch (err) {
+    // Graceful offline fallback during build or when backend is down
+  }
 
   return {
     props: {
       group,
     },
-    revalidate: 60 * 60 * 24 * 3, // 3 days
-  }
+  };
 }

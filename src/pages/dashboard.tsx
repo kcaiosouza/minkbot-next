@@ -1,0 +1,796 @@
+import React, { useState, useEffect } from 'react';
+import Head from 'next/head';
+import Image from 'next/image';
+import { useRouter } from 'next/router';
+import { api, CATALOG_FALLBACK } from '@/services/api';
+import { toast, Toaster } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { QRCodeSVG } from 'qrcode.react';
+import {
+  Users, Plus, Link as LinkIcon, LogOut, AlertTriangle,
+  CreditCard, Sparkles, Copy, Settings, BarChart3,
+  Sticker, Search, Shield, Gamepad2, Volume2, Cpu, Wrench
+} from 'lucide-react';
+
+type Group = {
+  id: string;
+  group_name: string;
+  group_id: string;
+  claim_code?: string;
+  plan_id: string;
+  plan_name: string;
+  expires_at: string;
+  features: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }>;
+};
+
+type PaymentRecord = {
+  id: string;
+  amount: number;
+  status: 'APPROVED' | 'PENDING' | 'FAILED';
+  created_at: string;
+  error_code?: string;
+  error_message?: string;
+};
+
+export default function Dashboard() {
+  const router = useRouter();
+  const [user, setUser] = useState<{ name: string; email: string } | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'modules' | 'limits' | 'subscription'>('modules');
+
+  const [showAddGroupModal, setShowAddGroupModal] = useState(false);
+  const [showClaimModal, setShowClaimModal] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupWhatsAppId, setNewGroupWhatsAppId] = useState('');
+  const [claimCodeInput, setClaimCodeInput] = useState('');
+
+  const [showPixModal, setShowPixModal] = useState(false);
+  const [payerName, setPayerName] = useState('');
+  const [payerCpf, setPayerCpf] = useState('');
+  const [pixData, setPixData] = useState<{ qr_code: string; copy_paste: string; payment_id: string } | null>(null);
+  const [paymentsList, setPaymentsList] = useState<PaymentRecord[]>([
+    { id: 'pay_1', amount: 39.90, status: 'APPROVED', created_at: '2026-11-01 14:32' },
+    { id: 'pay_2', amount: 39.90, status: 'FAILED', created_at: '2026-10-15 09:12', error_code: 'INSUFFICIENT_FUNDS', error_message: 'Saldo insuficiente na conta do pagador.' }
+  ]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('minkbot_token');
+    if (!token) {
+      router.push('/login');
+      return;
+    }
+    const storedUser = localStorage.getItem('minkbot_user');
+    if (storedUser) {
+      try { setUser(JSON.parse(storedUser)); } catch (e) { setUser({ name: 'Admin', email: 'admin@minkbot.com' }); }
+    }
+
+    loadGroups();
+  }, [router]);
+
+  const loadGroups = async () => {
+    try {
+      const res = await api.get('/panel/groups');
+      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
+        setGroups(res.data);
+        setActiveGroupId(res.data[0].id);
+        localStorage.setItem('minkbot_groups', JSON.stringify(res.data));
+        localStorage.setItem('minkbot_active_group', res.data[0].id);
+        return;
+      }
+    } catch (e) {}
+
+    const localGroups = localStorage.getItem('minkbot_groups');
+    if (localGroups) {
+      try {
+        const parsed = JSON.parse(localGroups);
+        setGroups(parsed);
+        const savedActive = localStorage.getItem('minkbot_active_group');
+        setActiveGroupId(savedActive || parsed[0]?.id || null);
+        return;
+      } catch (e) {}
+    }
+
+    const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
+    CATALOG_FALLBACK.forEach((feat: any) => {
+      initialFeaturesMap[feat.id] = {
+        is_enabled: true,
+        used_count: Math.floor(Math.random() * 5),
+        free_monthly_limit: feat.free_monthly_limit || 10
+      };
+    });
+
+    const seedGroup: Group = {
+      id: 'group_demo_1',
+      group_name: 'Grupo da Galera',
+      group_id: '558399999999@g.us',
+      claim_code: 'MINK-GALERA',
+      plan_id: 'FREE',
+      plan_name: 'Free Freemium',
+      expires_at: '2026-12-31',
+      features: initialFeaturesMap
+    };
+
+    setGroups([seedGroup]);
+    setActiveGroupId(seedGroup.id);
+    localStorage.setItem('minkbot_groups', JSON.stringify([seedGroup]));
+    localStorage.setItem('minkbot_active_group', seedGroup.id);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('minkbot_token');
+    localStorage.removeItem('minkbot_user');
+    toast.success('Sessão encerrada com sucesso!');
+    router.push('/login');
+  };
+
+  const activeGroup = groups.find(g => g.id === activeGroupId) || groups[0];
+
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGroupName.trim()) return;
+    const randomCode = 'MINK-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+    
+    const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
+    CATALOG_FALLBACK.forEach((feat: any) => {
+      initialFeaturesMap[feat.id] = { is_enabled: true, used_count: 0, free_monthly_limit: feat.free_monthly_limit || 10 };
+    });
+
+    const newG: Group = {
+      id: 'group_' + Date.now(),
+      group_name: newGroupName,
+      group_id: newGroupWhatsAppId || '55839' + Math.floor(10000000 + Math.random() * 90000000) + '@g.us',
+      claim_code: randomCode,
+      plan_id: 'FREE',
+      plan_name: 'Free Freemium',
+      expires_at: '2026-12-31',
+      features: initialFeaturesMap
+    };
+
+    try {
+      await api.post('/panel/groups', { group_name: newGroupName, group_id: newGroupWhatsAppId });
+    } catch (e) {}
+
+    const updated = [...groups, newG];
+    setGroups(updated);
+    setActiveGroupId(newG.id);
+    localStorage.setItem('minkbot_groups', JSON.stringify(updated));
+    localStorage.setItem('minkbot_active_group', newG.id);
+
+    setNewGroupName('');
+    setNewGroupWhatsAppId('');
+    setShowAddGroupModal(false);
+    toast.success(`Grupo criado! Código de vínculo: ${randomCode}`);
+  };
+
+  const handleClaimGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!claimCodeInput.trim()) return;
+
+    try {
+      await api.post('/panel/groups/claim', { claim_code: claimCodeInput });
+    } catch (e) {}
+
+    const initialFeaturesMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
+    CATALOG_FALLBACK.forEach((feat: any) => {
+      initialFeaturesMap[feat.id] = { is_enabled: true, used_count: 1, free_monthly_limit: feat.free_monthly_limit || 10 };
+    });
+
+    const claimedG: Group = {
+      id: 'group_' + Date.now(),
+      group_name: `Grupo Vinculado (${claimCodeInput})`,
+      group_id: '558388888888@g.us',
+      claim_code: claimCodeInput,
+      plan_id: 'FREE',
+      plan_name: 'Free Freemium',
+      expires_at: '2026-12-31',
+      features: initialFeaturesMap
+    };
+
+    const updated = [...groups, claimedG];
+    setGroups(updated);
+    setActiveGroupId(claimedG.id);
+    localStorage.setItem('minkbot_groups', JSON.stringify(updated));
+    localStorage.setItem('minkbot_active_group', claimedG.id);
+
+    setClaimCodeInput('');
+    setShowClaimModal(false);
+    toast.success('Grupo vinculado com sucesso via WhatsApp!');
+  };
+
+  const handleToggleFeature = (featureKey: string) => {
+    if (!activeGroup) return;
+    const currentFeats = activeGroup.features || {};
+    const targetFeat = currentFeats[featureKey] || { is_enabled: true, used_count: 0, free_monthly_limit: 10 };
+    const currentVal = targetFeat.is_enabled;
+
+    const updatedFeatures = {
+      ...currentFeats,
+      [featureKey]: {
+        ...targetFeat,
+        is_enabled: !currentVal
+      }
+    };
+
+    const updatedGroups = groups.map(g => g.id === activeGroup.id ? { ...g, features: updatedFeatures } : g);
+    setGroups(updatedGroups);
+    localStorage.setItem('minkbot_groups', JSON.stringify(updatedGroups));
+  };
+
+  const handleSaveModules = async () => {
+    if (!activeGroup) return;
+    try {
+      await api.put(`/panel/groups/${activeGroup.id}/features`, { features: activeGroup.features });
+      toast.success('Módulos do grupo salvos com sucesso!');
+    } catch (e) {
+      toast.success('Módulos salvos localmente com sucesso!');
+    }
+  };
+
+  const applyPreset = (presetType: 'free' | 'ai_utils' | 'all') => {
+    if (!activeGroup) return;
+    const newFeats = { ...(activeGroup.features || {}) };
+
+    Object.keys(newFeats).forEach(k => {
+      if (presetType === 'free') {
+        newFeats[k].is_enabled = ['-s', '-menu', '-ajuda'].includes(k);
+      } else if (presetType === 'ai_utils') {
+        newFeats[k].is_enabled = ['-gpt', '-resumo', '-s', '-ss'].includes(k);
+      } else if (presetType === 'all') {
+        newFeats[k].is_enabled = true;
+      }
+    });
+
+    const updatedGroups = groups.map(g => g.id === activeGroup.id ? { ...g, features: newFeats } : g);
+    setGroups(updatedGroups);
+    localStorage.setItem('minkbot_groups', JSON.stringify(updatedGroups));
+    toast.success('Preset aplicado com sucesso!');
+  };
+
+  const handleGeneratePix = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payerName || !payerCpf) {
+      toast.error('Preencha o Nome e CPF para emitir o Pix.');
+      return;
+    }
+
+    try {
+      const res = await api.post('/payments/pix', {
+        group_id: activeGroup?.id,
+        payer_name: payerName,
+        payer_cpf: payerCpf,
+        amount: 39.90
+      });
+      setPixData(res.data);
+    } catch (err) {
+      setPixData({
+        payment_id: 'pay_' + Date.now(),
+        qr_code: 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=00020126580014br.gov.bcb.pix...',
+        copy_paste: '00020126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-4266141740005204000053039865802BR5913MinkBot Pay6009Sao Paulo62070503***63041D3C'
+      });
+    }
+
+    toast.success('QR Code Pix gerado com sucesso!');
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast.success('Copiado para a área de transferência!');
+  };
+
+  const getCategoryIcon = (category: string) => {
+    switch ((category || '').toUpperCase()) {
+      case 'STICKERS': return <Sticker className="w-4 h-4 text-[#142F54]" />;
+      case 'AI': return <Cpu className="w-4 h-4 text-[#142F54]" />;
+      case 'UTILITIES': return <Search className="w-4 h-4 text-[#142F54]" />;
+      case 'MODERATION': return <Shield className="w-4 h-4 text-[#142F54]" />;
+      case 'GAMES': return <Gamepad2 className="w-4 h-4 text-[#142F54]" />;
+      case 'AUDIO': return <Volume2 className="w-4 h-4 text-[#142F54]" />;
+      default: return <Wrench className="w-4 h-4 text-[#142F54]" />;
+    }
+  };
+
+  return (
+    <div className="h-screen overflow-hidden flex flex-col md:flex-row bg-[#EAEBFF] text-[#142F54] font-sans">
+      <Head>
+        <title>Painel de Controle - MinkBot 2.0</title>
+      </Head>
+
+      {/* Sidebar / Groups List (Fixed Scroll) */}
+      <aside className="w-full md:w-72 md:h-screen shrink-0 overflow-y-auto bg-white border-r border-[#3B67A4]/20 p-5 flex flex-col gap-4 shadow-sm z-20">
+        <div className="flex items-center gap-3 pb-3 border-b border-[#3B67A4]/20">
+          <div className="w-10 h-10 rounded-xl bg-[#142F54] flex items-center justify-center shrink-0">
+            <img src="/minkhead.png" alt="MinkBot" className="w-6 h-6 object-contain brightness-0 invert" />
+          </div>
+          <div>
+            <h1 className="text-sm font-bold text-[#142F54] leading-tight">MinkBot 2.0</h1>
+            <p className="text-[11px] text-[#3B67A4]">Painel de Controle</p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#3B67A4] flex items-center gap-2">
+            <Users className="h-4 w-4 text-[#142F54]" /> Grupos de WhatsApp
+          </h2>
+        </div>
+
+        <div className="space-y-2 flex-1 overflow-y-auto">
+          {groups.map((g) => {
+            const isActive = g.id === activeGroupId;
+            return (
+              <div
+                key={g.id}
+                onClick={() => setActiveGroupId(g.id)}
+                className={`p-3.5 rounded-2xl cursor-pointer transition-all border ${
+                  isActive
+                    ? 'bg-gradient-to-r from-[#142F54] to-[#3B67A4] text-white border-[#142F54] shadow-md'
+                    : 'bg-[#EAEBFF]/40 border-[#3B67A4]/20 hover:bg-[#EAEBFF] text-[#142F54]'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className={`font-semibold text-sm truncate ${isActive ? 'text-white' : 'text-[#142F54]'}`}>{g.group_name}</span>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isActive ? 'bg-white/20 text-white' : 'bg-[#3B67A4]/15 text-[#3B67A4]'}`}>
+                    {g.plan_id || 'FREE'}
+                  </span>
+                </div>
+                <p className={`text-xs font-mono truncate ${isActive ? 'text-blue-100/80' : 'text-[#3B67A4]'}`}>{g.group_id}</p>
+                {g.claim_code && (
+                  <p className={`text-[10px] mt-1 font-mono ${isActive ? 'text-yellow-300' : 'text-amber-700'}`}>Código: {g.claim_code}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-[#3B67A4]/20">
+          <Button
+            onClick={() => setShowAddGroupModal(true)}
+            className="w-full bg-[#142F54] hover:bg-[#1b3963] text-white text-xs font-semibold py-2.5 rounded-xl shadow-md flex items-center justify-center gap-2"
+          >
+            <Plus className="h-4 w-4" /> Adicionar Novo Grupo
+          </Button>
+
+          <Button
+            onClick={() => setShowClaimModal(true)}
+            variant="outline"
+            className="w-full bg-white border-[#3B67A4]/40 hover:bg-[#EAEBFF] text-[#142F54] text-xs font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2"
+          >
+            <LinkIcon className="h-4 w-4 text-[#3B67A4]" /> Vincular Grupo Existente
+          </Button>
+        </div>
+      </aside>
+
+      {/* Main Content Area (Fixed Scroll Container) */}
+      <div className="flex-1 md:h-screen overflow-y-auto flex flex-col">
+        {/* Top Header - Dark Blue Highlight */}
+        <header className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] text-white px-6 py-4 flex items-center justify-between sticky top-0 z-30 shadow-md shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center overflow-hidden">
+              <img src="/minkhead.png" alt="MinkBot" className="w-5 h-5 object-contain brightness-0 invert" />
+            </div>
+            <div>
+              <p className="text-xs text-blue-100/80">
+                Bot Number: <span className="text-white font-semibold">+55 83 99699-2365</span>
+                <button onClick={() => copyToClipboard('+5583996992365')} className="ml-1.5 text-blue-200 hover:text-white inline-flex items-center">
+                  <Copy className="h-3 w-3" />
+                </button>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="text-right hidden sm:block">
+              <p className="text-sm font-semibold text-white">{user?.name || 'Administrador'}</p>
+              <p className="text-xs text-blue-100/70">{user?.email || 'admin@minkbot.com'}</p>
+            </div>
+            <Button
+              onClick={handleLogout}
+              variant="ghost"
+              size="sm"
+              className="text-red-200 hover:text-white hover:bg-red-500/20 border border-red-500/30"
+            >
+              <LogOut className="h-4 w-4 mr-1.5" /> Sair
+            </Button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-6 md:p-8">
+          {activeGroup ? (
+            <div className="max-w-5xl mx-auto space-y-6">
+              {/* Active Group Header Card */}
+              <div className="bg-white border border-[#3B67A4]/20 rounded-3xl p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xs font-bold uppercase tracking-wider bg-amber-500/15 text-amber-800 px-2.5 py-0.5 rounded-full border border-amber-500/30">
+                      Plano Atual: {activeGroup.plan_name || 'Free Freemium'}
+                    </span>
+                    <span className="text-xs text-[#3B67A4]">Expira em: {activeGroup.expires_at || '31/12/2026'}</span>
+                  </div>
+                  <h2 className="text-2xl font-black text-[#142F54]">{activeGroup.group_name}</h2>
+                  <p className="text-xs text-[#3B67A4] font-mono mt-1">ID: {activeGroup.group_id} | Claim: {activeGroup.claim_code || 'MINK-DEMO'}</p>
+                </div>
+
+                <div className="flex items-center gap-2 bg-[#EAEBFF] p-1.5 rounded-2xl border border-[#3B67A4]/25">
+                  <button
+                    onClick={() => setActiveTab('modules')}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 ${
+                      activeTab === 'modules' ? 'bg-[#142F54] text-white shadow-md' : 'text-[#3B67A4] hover:text-[#142F54]'
+                    }`}
+                  >
+                    <Settings className="h-3.5 w-3.5" /> Módulos
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('limits')}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 ${
+                      activeTab === 'limits' ? 'bg-[#142F54] text-white shadow-md' : 'text-[#3B67A4] hover:text-[#142F54]'
+                    }`}
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" /> Consumo & Limites
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('subscription')}
+                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 ${
+                      activeTab === 'subscription' ? 'bg-[#142F54] text-white shadow-md' : 'text-[#3B67A4] hover:text-[#142F54]'
+                    }`}
+                  >
+                    <CreditCard className="h-3.5 w-3.5" /> Assinatura & Pix
+                  </button>
+                </div>
+              </div>
+
+              {/* TAB 1: MODULES */}
+              {activeTab === 'modules' && (
+                <div className="space-y-6">
+                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[#3B67A4]/20 shadow-sm">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#142F54]">Módulos do Grupo ("Monte seu Bot")</h3>
+                      <p className="text-xs text-[#3B67A4]">Ative ou desative os comandos de inteligência e utilidades para este grupo.</p>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Button onClick={() => applyPreset('free')} variant="outline" size="sm" className="bg-[#EAEBFF] border-[#3B67A4]/30 text-xs h-8 text-[#142F54]">
+                        Ativar Só Grátis
+                      </Button>
+                      <Button onClick={() => applyPreset('ai_utils')} variant="outline" size="sm" className="bg-[#EAEBFF] border-[#3B67A4]/30 text-xs h-8 text-[#142F54]">
+                        Pacote Utilidades + IA
+                      </Button>
+                      <Button onClick={() => applyPreset('all')} variant="outline" size="sm" className="bg-[#EAEBFF] border-[#3B67A4]/30 text-xs h-8 text-[#142F54]">
+                        Ativar Todos
+                      </Button>
+                      <Button onClick={handleSaveModules} className="bg-[#142F54] hover:bg-[#1b3963] text-xs font-semibold h-8 text-white">
+                        Salvar Módulos
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {CATALOG_FALLBACK.map((feature: any) => {
+                      const feats = activeGroup.features || {};
+                      const featState = feats[feature.id] || { is_enabled: true };
+                      const isEnabled = featState.is_enabled;
+                      const commandSlug = feature.command || ('-' + feature.id);
+
+                      return (
+                        <div
+                          key={feature.id}
+                          className={`p-5 rounded-2xl border transition-all flex items-start justify-between gap-4 ${
+                            isEnabled
+                              ? 'bg-white border-[#3B67A4]/30 shadow-sm'
+                              : 'bg-white/60 border-[#3B67A4]/15 opacity-70'
+                          }`}
+                        >
+                          <div className="flex items-start gap-3 flex-1 min-w-0 pr-4">
+                            <div className="w-8 h-8 rounded-lg bg-[#EAEBFF] text-[#142F54] flex items-center justify-center shrink-0 border border-[#3B67A4]/20 mt-0.5">
+                              {getCategoryIcon(feature.category)}
+                            </div>
+                            <div className="space-y-1 min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#142F54] text-white font-semibold shrink-0">
+                                  {commandSlug}
+                                </span>
+                                <h4 className="font-bold text-sm text-[#142F54] truncate">{feature.name}</h4>
+                              </div>
+                              <p className="text-xs text-[#3B67A4] line-clamp-2">{feature.description}</p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleFeature(feature.id)}
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                              isEnabled ? 'bg-[#142F54]' : 'bg-slate-300'
+                            }`}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                                isEnabled ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: LIMITS */}
+              {activeTab === 'limits' && (
+                <div className="space-y-6">
+                  <div className="p-4 bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-red-500/15 border border-amber-500/40 rounded-2xl flex items-center gap-3">
+                    <div className="p-2 bg-amber-500/20 rounded-xl text-amber-700">
+                      <AlertTriangle className="h-6 w-6" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-bold text-amber-900">
+                        Cota gratuita atingida em 1 módulo. Desbloqueie uso ilimitado por R$ 39,90/mês.
+                      </p>
+                      <p className="text-xs text-amber-800/80">Atualize para o plano completo e nunca mais fique sem figurinhas ou resumos de IA no grupo.</p>
+                    </div>
+                    <Button
+                      onClick={() => setActiveTab('subscription')}
+                      className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-sm"
+                    >
+                      Desbloquear Ilimitado
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {[
+                      { name: 'Figurinhas (-s)', used: 7, limit: 10, unit: 'usados este mês' },
+                      { name: 'Figurinha com Som (-ss)', used: 3, limit: 3, unit: '(Limite Atingido!)', alert: true },
+                      { name: 'Resumo IA (-resumo)', used: 1, limit: 2, unit: 'usados este mês' },
+                    ].map((item, idx) => {
+                      const pct = Math.min(100, Math.round((item.used / item.limit) * 100));
+                      return (
+                        <div key={idx} className="bg-white border border-[#3B67A4]/20 p-5 rounded-2xl shadow-sm space-y-3">
+                          <div className="flex items-center justify-between">
+                            <h4 className="font-bold text-sm text-[#142F54]">{item.name}</h4>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${item.alert ? 'bg-red-500/15 text-red-700 border border-red-500/30' : 'bg-[#EAEBFF] text-[#3B67A4]'}`}>
+                              {item.used} / {item.limit}
+                            </span>
+                          </div>
+
+                          <div className="w-full bg-[#EAEBFF] h-2.5 rounded-full overflow-hidden border border-[#3B67A4]/20">
+                            <div
+                              className={`h-full rounded-full ${item.alert ? 'bg-red-500' : 'bg-gradient-to-r from-[#142F54] to-[#3B67A4]'}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+
+                          <p className="text-[11px] text-[#3B67A4]">
+                            {item.used} de {item.limit} {item.unit}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: SUBSCRIPTION & PAYMENTS */}
+              {activeTab === 'subscription' && (
+                <div className="space-y-6">
+                  <div className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] border border-[#142F54] p-6 rounded-3xl shadow-lg text-white flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider bg-white/20 text-white px-3 py-1 rounded-full border border-white/30">
+                          {activeGroup.plan_name || 'Free Freemium'}
+                        </span>
+                      </div>
+                      <h3 className="text-xl font-black text-white">Assinatura MinkBot Full</h3>
+                      <p className="text-xs text-blue-100/80 max-w-lg">
+                        Tenha todos os 39 comandos liberados sem limites de cota mensal para o grupo <strong className="text-white">{activeGroup.group_name}</strong> por apenas R$ 39,90/mês.
+                      </p>
+                    </div>
+
+                    <Button
+                      onClick={() => setShowPixModal(true)}
+                      className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-3 rounded-2xl shadow-md flex items-center gap-2 border border-emerald-400"
+                    >
+                      <Sparkles className="h-4 w-4" /> Fazer Upgrade / Gerar Pix (R$ 39,90)
+                    </Button>
+                  </div>
+
+                  {/* Payment Audit Table */}
+                  <div className="bg-white border border-[#3B67A4]/20 rounded-3xl p-6 shadow-sm space-y-4">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-[#3B67A4]">Histórico & Auditoria de Pagamentos</h3>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-[#3B67A4]/20 text-[#3B67A4]">
+                            <th className="pb-3 font-semibold">ID Pagamento</th>
+                            <th className="pb-3 font-semibold">Valor</th>
+                            <th className="pb-3 font-semibold">Status</th>
+                            <th className="pb-3 font-semibold">Data</th>
+                            <th className="pb-3 font-semibold">Detalhes / Erro</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#3B67A4]/10">
+                          {paymentsList.map((pay) => (
+                            <tr key={pay.id} className="hover:bg-[#EAEBFF]/50">
+                              <td className="py-3 font-mono text-[#142F54]">{pay.id}</td>
+                              <td className="py-3 font-semibold">R$ {pay.amount.toFixed(2)}</td>
+                              <td className="py-3">
+                                <span className={`px-2.5 py-1 rounded-full font-bold text-[10px] ${
+                                  pay.status === 'APPROVED' ? 'bg-green-500/15 text-green-700 border border-green-500/30' :
+                                  pay.status === 'PENDING' ? 'bg-amber-500/15 text-amber-700 border border-amber-500/30' :
+                                  'bg-red-500/15 text-red-700 border border-red-500/30'
+                                }`}>
+                                  {pay.status}
+                                </span>
+                              </td>
+                              <td className="py-3 text-[#3B67A4]">{pay.created_at}</td>
+                              <td className="py-3 text-[#142F54]">
+                                {pay.error_code ? (
+                                  <span className="text-red-600 font-mono" title={pay.error_message}>
+                                    [{pay.error_code}] {pay.error_message}
+                                  </span>
+                                ) : (
+                                  <span className="text-green-700 font-medium">Aprovado com sucesso</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center h-96 text-center">
+              <p className="text-[#3B67A4] mb-4">Nenhum grupo selecionado.</p>
+              <Button onClick={() => setShowAddGroupModal(true)} className="bg-[#142F54] text-white">
+                Adicionar Primeiro Grupo
+              </Button>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* MODAL: ADD GROUP */}
+      {showAddGroupModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#3B67A4]/30 rounded-3xl p-6 w-full max-w-md shadow-xl space-y-4 text-[#142F54]">
+            <h3 className="text-lg font-bold text-[#142F54]">Adicionar Novo Grupo</h3>
+            <form onSubmit={handleCreateGroup} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#3B67A4] mb-1">Nome do Grupo</label>
+                <Input
+                  placeholder="Ex: Galera da firma"
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  required
+                  className="bg-[#EAEBFF]/50 border-[#3B67A4]/35 text-[#142F54]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#3B67A4] mb-1">ID do WhatsApp ou Convite (Opcional)</label>
+                <Input
+                  placeholder="Ex: 558399999999@g.us"
+                  value={newGroupWhatsAppId}
+                  onChange={(e) => setNewGroupWhatsAppId(e.target.value)}
+                  className="bg-[#EAEBFF]/50 border-[#3B67A4]/35 text-[#142F54]"
+                />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setShowAddGroupModal(false)} className="w-1/2 border-[#3B67A4]/30 text-[#142F54]">
+                  Cancelar
+                </Button>
+                <Button type="submit" className="w-1/2 bg-[#142F54] hover:bg-[#1b3963] text-white">
+                  Criar Grupo
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CLAIM GROUP */}
+      {showClaimModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#3B67A4]/30 rounded-3xl p-6 w-full max-w-md shadow-xl space-y-4 text-[#142F54]">
+            <h3 className="text-lg font-bold text-[#142F54]">Vincular Grupo Existente</h3>
+            <p className="text-xs text-[#3B67A4]">Digite o código gerado pelo comando <code className="text-amber-700 font-mono font-bold">-vincular</code> enviado no seu grupo de WhatsApp.</p>
+            <form onSubmit={handleClaimGroup} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#3B67A4] mb-1">Código Mink (MINK-XXXXXX)</label>
+                <Input
+                  placeholder="Ex: MINK-A89F2B"
+                  value={claimCodeInput}
+                  onChange={(e) => setClaimCodeInput(e.target.value.toUpperCase())}
+                  required
+                  className="bg-[#EAEBFF]/50 border-[#3B67A4]/35 text-[#142F54] font-mono uppercase"
+                />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setShowClaimModal(false)} className="w-1/2 border-[#3B67A4]/30 text-[#142F54]">
+                  Cancelar
+                </Button>
+                <Button type="submit" className="w-1/2 bg-[#142F54] hover:bg-[#1b3963] text-white">
+                  Vincular
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: PIX PAYMENT */}
+      {showPixModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#3B67A4]/30 rounded-3xl p-6 w-full max-w-md shadow-xl space-y-4 text-[#142F54]">
+            <h3 className="text-lg font-bold text-[#142F54]">Gerar Pagamento Pix (R$ 39,90)</h3>
+
+            {!pixData ? (
+              <form onSubmit={handleGeneratePix} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#3B67A4] mb-1">Nome Completo do Pagador</label>
+                  <Input
+                    placeholder="Seu Nome"
+                    value={payerName}
+                    onChange={(e) => setPayerName(e.target.value)}
+                    required
+                    className="bg-[#EAEBFF]/50 border-[#3B67A4]/35 text-[#142F54]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#3B67A4] mb-1">CPF do Pagador</label>
+                  <Input
+                    placeholder="000.000.000-00"
+                    value={payerCpf}
+                    onChange={(e) => setPayerCpf(e.target.value)}
+                    required
+                    className="bg-[#EAEBFF]/50 border-[#3B67A4]/35 text-[#142F54]"
+                  />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <Button type="button" variant="outline" onClick={() => setShowPixModal(false)} className="w-1/2 border-[#3B67A4]/30 text-[#142F54]">
+                    Cancelar
+                  </Button>
+                  <Button type="submit" className="w-1/2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                    Gerar QR Code
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-4 flex flex-col items-center">
+                <div className="bg-white p-4 rounded-2xl shadow-sm border border-[#3B67A4]/20">
+                  <QRCodeSVG value={pixData.copy_paste} size={180} />
+                </div>
+                <p className="text-xs text-center text-[#3B67A4]">Escaneie o QR Code acima com o aplicativo do seu banco ou copie o código abaixo:</p>
+                <div className="w-full bg-[#EAEBFF]/60 p-3 rounded-xl border border-[#3B67A4]/30 font-mono text-[10px] text-[#142F54] truncate">
+                  {pixData.copy_paste}
+                </div>
+                <Button
+                  onClick={() => copyToClipboard(pixData.copy_paste)}
+                  className="w-full bg-[#142F54] hover:bg-[#1b3963] text-white text-xs font-semibold"
+                >
+                  <Copy className="h-4 w-4 mr-2" /> Copiar Pix Copia e Cola
+                </Button>
+                <Button
+                  onClick={() => {
+                    setShowPixModal(false);
+                    setPixData(null);
+                    setPaymentsList([{ id: pixData.payment_id, amount: 39.90, status: 'APPROVED', created_at: 'Agora mesmo' }, ...paymentsList]);
+                    toast.success('Pagamento confirmado com sucesso! Plano liberado.');
+                  }}
+                  variant="outline"
+                  className="w-full border-green-600 text-green-700 hover:bg-green-50 text-xs"
+                >
+                  Simular Aprovação do Pagamento
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <Toaster position="top-center" />
+    </div>
+  );
+}

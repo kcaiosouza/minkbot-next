@@ -1,492 +1,688 @@
-// import Image from "next/image";
+import React, { useState, useEffect } from "react";
 import Head from "next/head";
 import Link from "next/link";
-import { toast } from "sonner";
+import { useRouter } from "next/router";
+import { api, CATALOG_FALLBACK, FULL_PLAN_PRICE, FeatureItem } from "../services/api";
 
-import { Button } from "@/components/ui/button";
-import { Toaster } from "@/components/ui/sonner";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+export default function LandingPage() {
+  const router = useRouter();
 
-import { IoMenu } from "react-icons/io5";
-import {
-  BiSolidMessageSquareCheck,
-  BiSolidMessageSquareX,
-} from "react-icons/bi";
-import { useEffect, useState } from "react";
-import { api } from "@/services/api";
+  // Status & Live check
+  const [statusText, setStatusText] = useState("MinkBot 2.0 Operacional • Latência 42ms");
+  const [activeTab, setActiveTab] = useState<string>("TODOS");
+  const [selectedSlugs, setSelectedSlugs] = useState<string[]>([
+    "figurinhasom",
+    "figurinha",
+    "cnpj",
+    "cotacao",
+    "boasvindas",
+    "adedonha",
+  ]);
 
-export default function Home() {
-  const [statusColor, setStatusColor] = useState("white");
-  const [message, setMessage] = useState("Verificando status do MinkBot");
-  const [showLight, setShoewLight] = useState(false);
-
-  const handleDownload = () => {
-    const vCard = `
-BEGIN:VCARD
-VERSION:3.0
-FN:MinkBot
-TEL;TYPE=CELL:+55 83 99699-2365
-END:VCARD
-    `.trim();
-
-    const blob = new Blob([vCard], { type: "text/vcard;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "minkbot.vcf";
-    a.click();
-
-    URL.revokeObjectURL(url);
-  };
+  // Simulator state
+  const [simCommand, setSimCommand] = useState("-ss");
+  const [simOutput, setSimOutput] = useState("⚡ Vídeo convertido em Figurinha com Áudio com sucesso!");
+  const [simLoading, setSimLoading] = useState(false);
 
   useEffect(() => {
-    api.get("/status")
-    .then((res) => {
-      if (res.status === 200) {
-        setStatusColor("green");
-      } else {
-        setStatusColor("red");
-      }
-      setMessage(res.data.message);
-    })
-    .catch((err) => {
-      setStatusColor("red");
-      setMessage("Servidor do MinkBot encontra-se desligado.");
-    });
+    api
+      .get("/status")
+      .then((res) => {
+        if (res.data && res.data.message) {
+          setStatusText(res.data.message);
+        }
+      })
+      .catch(() => {
+        // Fallback already set
+      });
+  }, []);
 
+  const toggleFeature = (slug: string) => {
+    if (selectedSlugs.includes(slug)) {
+      setSelectedSlugs(selectedSlugs.filter((s) => s !== slug));
+    } else {
+      setSelectedSlugs([...selectedSlugs, slug]);
+    }
+  };
+
+  const selectAll = () => {
+    setSelectedSlugs(CATALOG_FALLBACK.map((f) => f.slug));
+  };
+
+  const selectOnlyFree = () => {
+    setSelectedSlugs(CATALOG_FALLBACK.filter((f) => f.addon_price === 0).map((f) => f.slug));
+  };
+
+  const clearAll = () => {
+    setSelectedSlugs([]);
+  };
+
+  const handleSaveConfig = () => {
+    localStorage.setItem("minkbot_preselected_features", JSON.stringify(selectedSlugs));
+    router.push("/register");
+  };
+
+  const runSimulation = (cmd: string) => {
+    setSimCommand(cmd);
+    setSimLoading(true);
     setTimeout(() => {
-      setShoewLight(true);
-    }, 1300)
-  }, [])
+      setSimLoading(false);
+      if (cmd === "-ss") {
+        setSimOutput("🎵 Áudio extraído! Figurinha sonora enviada no grupo.");
+      } else if (cmd === "-resumo") {
+        setSimOutput("🤖 Resumo da IA: O grupo discutiu o churrasco de sábado, definiram que cada um leva 2kg de carne e o horário oficial é às 13h.");
+      } else if (cmd.startsWith("-cnpj")) {
+        setSimOutput("🏢 CNPJ 00.000.000/0001-91: BANCO DO BRASIL S.A. • Ativa • Capital Social: R$ 90.000.000.000,00");
+      } else if (cmd.startsWith("-fipe")) {
+        setSimOutput("🚗 Honda Civic Touring 2023/2024 • Preço Médio FIPE: R$ 168.450,00");
+      } else if (cmd === "-dolar") {
+        setSimOutput("💵 Dólar Comercial: R$ 5,84 (+0.42%) • Euro: R$ 6,12 • Bitcoin: R$ 512.300,00");
+      } else if (cmd.startsWith("-sorteio")) {
+        setSimOutput("🎉 Sorteio realizado! O membro sorteado foi @Carlos_Silva 🎉 Parabéns!");
+      } else {
+        setSimOutput(`✅ Comando ${cmd} executado com sucesso pelo MinkBot 2.0!`);
+      }
+    }, 400);
+  };
+
+  const filteredCatalog =
+    activeTab === "TODOS"
+      ? CATALOG_FALLBACK
+      : CATALOG_FALLBACK.filter((f) => f.category === activeTab);
+
+  // Price calculations for receipt
+  const selectedItems = CATALOG_FALLBACK.filter((f) => selectedSlugs.includes(f.slug));
+  const subtotal = selectedItems.reduce((acc, item) => acc + item.addon_price, 0);
+  const finalPrice = Math.min(subtotal, FULL_PLAN_PRICE);
+  const discount = subtotal - finalPrice;
 
   return (
-    <>
+    <div className="min-h-screen bg-[#EAEBFF] text-[#142F54] font-sans selection:bg-[#3B67A4] selection:text-white">
       <Head>
-        <title>MinkBot | Mais funções para seu grupo</title>
+        <title>MinkBot 2.0 — O Bot de WhatsApp Modular e Inteligente</title>
         <meta
           name="description"
-          content="Transforme qualquer grupo de WhatsApp com o MinkBot! Crie figurinhas, jogue adedonha, 'eu nunca', receba sugestões de filmes e explore dezenas de comandos interativos para animar suas conversas. Rápido, divertido e fácil de usar."
-        ></meta>
-        <meta
-          name="keywords"
-          content="bot para WhatsApp, bot de figurinhas, bot WhatsApp 2025, comandos para WhatsApp, figurinhas WhatsApp, criar figurinhas no grupo, MinkBot, adedonha WhatsApp, bot eu nunca, remover fundo imagem WhatsApp, jogos para WhatsApp, diversão no WhatsApp, bot para grupos, WhatsApp bot comandos, bot com jogos WhatsApp, bot gratuito para WhatsApp, entretenimento no WhatsApp, bot engraçado WhatsApp, bot que indica filmes, bot interativo, automação WhatsApp divertida, bot em português para WhatsApp"
-        ></meta>
-
-        <meta
-          property="og:title"
-          content="MinkBot – O Bot para WhatsApp que Deixa seus Grupos Mais Divertidos e Interativos"
-        />
-        <meta
-          property="og:description"
-          content="O assistente perfeito para seus grupos de WhatsApp. Crie figurinhas, jogue com amigos e descubra dezenas de comandos divertidos."
-        />
-        <meta property="og:type" content="website" />
-        <meta property="og:url" content="https://www.minkbot.com.br" />
-        <meta
-          property="og:image"
-          content="https://www.minkbot.com.br/og-image.png"
+          content="Crie seu bot de WhatsApp personalizado com IA, figurinhas com som, consultas e ferramentas corporativas."
         />
       </Head>
-      <main className="overflow-x-hidden flex items-center min-h-dvh w-full flex-col">
-        <div className="w-full bg-gradient-to-r to-[#142F54] from-[#3B67A4] min-h-3 px-5 py-3 animate-growHeight flex items-center justify-center flex-col overflow-hidden">
-          <div
-            className={`w-4 h-1 rounded-full animate-pulseLight mb-2
-              ${
-                showLight === true ? "block" : "hidden"
-              }
-             ${
-              statusColor === "green" ? "bg-green-500" : statusColor === "red" ? "bg-red-500" : "bg-white"
-            }`}
-          ></div>
-          <p className={`text-white font-semibold text-center opacity-0 animate-fadeIn ${showLight === true ? "block" : "hidden"}`}>{message}</p>
+
+      {/* Top Live Status & Telemetry Bar */}
+      <div className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] border-b border-[#3B67A4]/30 px-4 py-2.5 text-xs sm:text-sm text-white flex flex-wrap items-center justify-center gap-3 text-center shadow-md">
+        <span className="flex items-center gap-2">
+          <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+          <span className="font-medium">{statusText}</span>
+        </span>
+        <span className="hidden md:inline text-white/40">•</span>
+        <span className="bg-white/15 border border-white/20 rounded-full px-3 py-0.5 text-xs text-white font-semibold">
+          NOVO: Figurinhas com Som (-ss) e Resumo de Grupo por IA disponíveis
+        </span>
+      </div>
+
+      {/* Modern Light Glass Navbar (No "Simulador" link) */}
+      <header className="sticky top-0 z-50 backdrop-blur-md bg-[#EAEBFF]/85 border-b border-[#3B67A4]/20 px-4 lg:px-12 py-4 flex items-center justify-between shadow-sm">
+        <div className="flex items-center gap-3">
+          <img src="/minkhead.png" alt="MinkBot" className="w-9 h-9 object-contain" />
+          <span className="text-xl font-black tracking-tight text-[#142F54]">
+            MinkBot <span className="text-[#3B67A4] font-light">2.0</span>
+          </span>
         </div>
-        <Toaster position="top-center" />
-        <header className="flex flex-col items-center w-full h-full bg-[url('/background_pattern.png')] bg-cover bg-center p-10">
-          <div className="w-full">
-            <nav className="flex items-center justify-end w-full">
-              <Sheet>
-                <SheetTrigger>
-                  <IoMenu size={32} color="#142F54" />
-                </SheetTrigger>
-                <SheetContent className="bg-[#EAEBFF]">
-                  <SheetHeader>
-                    <SheetDescription>
-                      <ul className="flex flex-col items-center justify-center gap-10 h-[calc(100dvh-10px)]">
-                        <SheetTrigger className="w-full text-end">
-                          <li className="font-bold w-full text-4xl text-end">
-                            <span
-                              onClick={() => {
-                                const el = document.getElementById("sobre");
-                                if (el) {
-                                  el.scrollIntoView({ behavior: "smooth" });
-                                }
-                              }}
-                            >
-                              Sobre
-                            </span>
-                          </li>
-                        </SheetTrigger>
-                        <SheetTrigger className="w-full text-end">
-                          <li className="font-bold w-full text-4xl text-end">
-                            <span
-                              onClick={() => {
-                                const el = document.getElementById("comandos");
-                                if (el) {
-                                  el.scrollIntoView({ behavior: "smooth" });
-                                }
-                              }}
-                            >
-                              Comandos
-                            </span>
-                          </li>
-                        </SheetTrigger>
-                        <SheetTrigger className="w-full text-end">
-                          <li className="font-bold w-full text-4xl text-end">
-                            <span
-                              onClick={() => {
-                                const el = document.getElementById("adicionar");
-                                if (el) {
-                                  el.scrollIntoView({ behavior: "smooth" });
-                                }
-                              }}
-                            >
-                              Como adicionar
-                            </span>
-                          </li>
-                        </SheetTrigger>
-                        <SheetTrigger className="w-full text-end">
-                          <li className="font-bold w-full text-4xl text-end">
-                            <span
-                              onClick={() => {
-                                const el = document.getElementById("planos");
-                                if (el) {
-                                  el.scrollIntoView({ behavior: "smooth" });
-                                }
-                              }}
-                            >
-                              Planos
-                            </span>
-                          </li>
-                        </SheetTrigger>
-                      </ul>
-                    </SheetDescription>
-                  </SheetHeader>
-                </SheetContent>
-              </Sheet>
-            </nav>
 
-            <div className="flex flex-col items-center mt-6 justify-center">
-              <div className="w-fit">
-                <div className="flex font-semibold text-[#142F54] justify-between w-full px-2 -mb-2 md:text-lg lg:text-xl">
-                  <span>+comandos</span>
-                  <span>+diversão</span>
-                </div>
-                <h1 className="mb-1 font-bold text-5xl text-center text-[#142F54] md:text-7xl md:mb-2 lg:text-8xl lg:mb-3">
-                  Conheça o MinkBot
-                </h1>
-              </div>
-              <h3 className="font-light text-xl text-center text-[#142F54] md:text-2xl lg:text-3xl">
-                O assistente virtual que vai trazer diversão para o seu grupo!
-              </h3>
-              <Button
-                onClick={() => {
-                  const el = document.getElementById("sobre");
-                  if (el) {
-                    el.scrollIntoView({ behavior: "smooth" });
-                  }
-                }}
-                className="text-xl w-full md:px-6 py-5 bg-gradient-to-r from-[#142F54] to-[#3B67A4] mt-5 md:w-fit hover:cursor-pointer hover:to-[#142F54] hover:from-[#3B67A4]"
-              >
-                Saiba mais
-              </Button>
-            </div>
-
-            <div className="flex justify-center w-full relative h-auto">
-              <img
-                src="/MinkMockupPhone.png"
-                alt="MinkBot placeholder"
-                className="w-full max-w-[420px] min-w-24 opacity-0"
-              />
-              <img
-                src="/MinkMockupPhone.png"
-                alt="MinkBot"
-                className="w-full max-w-[420px] absolute top-1/3 left-1/2 -translate-x-1/2"
-              />
-              <img src="/pollWhatsapp.png" alt="poll" className="opacity-0 md:opacity-100 absolute z-10 w-full max-w-[300px] h-auto top-1/2 left-1/5 -translate-x-1/2 -rotate-6 lg:top-1/2 lg:left-4/12" />
-              <img src="/whatsappAudio.png" alt="audio" className="opacity-0 md:opacity-100 absolute z-10 w-full max-w-[300px] h-auto top-10/12 right-1/5 translate-x-1/2 rotate-12 lg:top-10/12 lg:right-4/12" />
-            </div>
-          </div>
-        </header>
-        <section
-          id="sobre"
-          className="flex flex-col items-center justify-center w-full mt-[390px] text-justify py-10 px-10 md:px-40 lg:px-64"
-        >
-          <h2 className="font-bold text-3xl text-center text-[#142F54] mb-8 md:text-left md:w-full">
-            Sobre o MinkBot
-          </h2>
-          <p className="text-[#142F54] mb-4 md:text-left md:w-full">
-            Olá! Sou o MinkBot, um assistente virtual criado para tornar seus
-            grupos do WhatsApp muito mais interativos e cheios de vida.
-          </p>
-          <p className="text-[#142F54] mb-4 md:text-left md:w-full">
-            Do grupo da família ao grupo da firma, meu objetivo é trazer leveza,
-            entretenimento e praticidade para as conversas do dia a dia. Comigo,
-            você pode:
-          </p>
-          <ul className="list-disc text-[#142F54] pl-8 mb-4 md:text-left md:w-full">
-            <li>
-              💬 Criar figurinhas (estáticas e animadas) diretamente pelo grupo
-            </li>
-            <li>
-              🎮 Jogar adedonha, "eu nunca" e outros jogos em tempo real com
-              seus amigos
-            </li>
-            <li>🎬 Receber sugestões de filmes para assistir</li>
-            <li>
-              🎲 Se surpreender com comandos aleatórios, piadas, curiosidades e
-              muito mais
-            </li>
-          </ul>
-          <p className="text-[#142F54] mb-4 md:text-left md:w-full">
-            São dezenas de funcionalidades pensadas para entreter, levar mais
-            interação, criatividade e diversão para qualquer grupo.
-          </p>
-          <p className="text-[#142F54] mb-4 md:text-left md:w-full">
-            Fácil de usar, rápido nas respostas e sempre atualizado com
-            novidades, o MinkBot é o parceiro ideal para deixar sua conversa
-            mais divertida e dinâmica — sem complicação.
-          </p>
-        </section>
-        <section
-          id="comandos"
-          className="flex flex-col items-center justify-center w-full mt-16 text-justify py-10 px-10 md:px-40 lg:px-64"
-        >
-          <h2 className="font-bold text-3xl text-center text-[#142F54] mb-8 md:text-left md:w-full">
-            Meus comandos
-          </h2>
-          <div className="mb-4 text-left w-full">
-            <p className="text-[#142F54] font-bold">🔊 YTA (NOVO)</p>
-            <p className="text-[#142F54]">
-              Comando:{" "}
-              <code className="bg-[#142F54da] text-white p-[1px] px-1 rounded italic">
-                -yta &lt;youtube link&gt;
-              </code>
-            </p>
-            <p className="text-[#142F54]">
-              O bot vai enviar o audio do link enviado para o grupo.
-            </p>
-          </div>
-          <div className="mb-4 text-left w-full">
-            <p className="text-[#142F54] font-bold">🖼️ Figurinha</p>
-            <p className="text-[#142F54]">
-              Comando:{" "}
-              <code className="bg-[#142F54da] text-white p-[1px] px-1 rounded italic">
-                -s
-              </code>
-            </p>
-            <p className="text-[#142F54]">
-              O bot irá transformar o conteúdo enviado em uma figurinha.
-            </p>
-          </div>
-          <div className="mb-4 text-left w-full">
-            <p className="text-[#142F54] font-bold">💥 Roleta Russa</p>
-            <p className="text-[#142F54]">
-              Comando:{" "}
-              <code className="bg-[#142F54da] text-white p-[1px] px-1 rounded italic">
-                -roletarussa
-              </code>
-            </p>
-            <p className="text-[#142F54]">
-              O bot escolhe aleatoriamente um dos membros… e expulsa!
-            </p>
-          </div>
-          <div className="mb-4 text-left w-full">
-            <p className="text-[#142F54] font-bold">✂️ Remover Fundo</p>
-            <p className="text-[#142F54]">
-              Comando:{" "}
-              <code className="bg-[#142F54da] text-white p-[1px] px-1 rounded italic">
-                -removerbg
-              </code>
-            </p>
-            <p className="text-[#142F54]">
-              O bot retorna a imagem enviada, mas com o fundo removido.
-            </p>
-          </div>
-          <div className="mb-4 text-left w-full">
-            <p className="text-[#142F54] font-bold">🎲 Adedonha</p>
-            <p className="text-[#142F54]">
-              Comando:{" "}
-              <code className="bg-[#142F54da] text-white p-[1px] px-1 rounded italic">
-                -adedonha
-              </code>
-            </p>
-            <p className="text-[#142F54]">
-              O bot escolhe uma letra e um tema aleatório. A diversão começa aí,
-              e o resto é com o grupo!
-            </p>
-          </div>
-
-          <div className="mb-4 text-left w-full">
-            <p className="text-[#142F54] font-bold">😳 Eu Nunca</p>
-            <p className="text-[#142F54]">
-              Comando:{" "}
-              <code className="bg-[#142F54da] text-white p-[1px] px-1 rounded italic">
-                -eununca
-              </code>
-            </p>
-            <p className="text-[#142F54]">
-              O clássico jogo de "Eu Nunca"! O bot gera uma frase aleatória do
-              tipo "Eu nunca...", e o pessoal no grupo pode compartilhar se já
-              fez ou não. Perfeito para uma diversão descontraída!
-            </p>
-          </div>
-
-          <div className="mb-4 text-left w-full">
-            <p className="text-[#142F54] font-bold">🎞️ WhatWatch</p>
-            <p className="text-[#142F54]">
-              Comando:{" "}
-              <code className="bg-[#142F54da] text-white p-[1px] px-1 rounded italic">
-                -ww
-              </code>
-            </p>
-            <p className="text-[#142F54]">
-              O bot recomenda um filme aleatório. É perfeito(ou não) para quem
-              está indeciso sobre o que assistir.
-            </p>
-          </div>
-
-          <div className="mb-4 text-left w-full">
-            <p className="text-[#142F54]">E isso é só o começo! 😎</p>
-            <p className="text-[#142F54]">
-              Tenho dezenas de outros comandos para animar seus grupos. Me
-              adicione e envie{" "}
-              <code className="bg-[#142F54da] text-white p-[1px] px-1 rounded italic">
-                -comandos
-              </code>{" "}
-              para descobrir tudo o que posso fazer!
-            </p>
-          </div>
-        </section>
-        <section
-          id="adicionar"
-          className="flex flex-col items-center justify-center w-full mt-16 text-justify py-10 px-10 md:px-40 lg:px-64"
-        >
-          <h2 className="font-bold text-3xl text-center text-[#142F54] mb-8 md:text-left md:w-full">
-            Como me adicionar
-          </h2>
-          <div className="mb-4 md:text-left md:w-full">
-            <p className="text-[#142F54]">
-              Simples, é só escolher uma das opções abaixo
-            </p>
-            <div className="flex flex-row gap-2 mt-4 flex-wrap">
-              <Button onClick={() => window.open("https://wa.me/5583996992365", "_blank")} className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] flex-1 hover:cursor-pointer hover:to-[#142F54] hover:from-[#3B67A4]">
-                Abrir WhatsApp
-              </Button>
-              <Button onClick={handleDownload} className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] flex-1 hover:cursor-pointer hover:to-[#142F54] hover:from-[#3B67A4]">
-                Salvar Número
-              </Button>
-              <Button onClick={() => { navigator.clipboard.writeText("+5583996992365").then(() => {toast.success("Número copiado com sucesso!")}).catch(() => {toast.error("Erro ao copiar o número")}) ; }} className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] flex-1 hover:cursor-pointer hover:to-[#142F54] hover:from-[#3B67A4]">
-                Copiar Número
-              </Button>
-            </div>
-          </div>
-        </section>
-        <section
-          id="planos"
-          className="flex flex-col items-center justify-center w-full mt-16 text-justify py-10 px-10 md:px-40 lg:px-64"
-        >
-          <h2 className="font-bold text-3xl text-center text-[#142F54] mb-8">
+        <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-[#142F54]/80">
+          <a href="#modulos" className="hover:text-[#3B67A4] transition-colors">
+            Módulos
+          </a>
+          <Link href="/comandos" className="hover:text-[#3B67A4] transition-colors">
+            Comandos
+          </Link>
+          <a href="#como-funciona" className="hover:text-[#3B67A4] transition-colors">
+            Como Adicionar
+          </a>
+          <a href="#planos" className="hover:text-[#3B67A4] transition-colors">
             Planos
-          </h2>
-          <div className="mb-4 w-full">
-            <div className="flex flex-row items-center justify-center gap-2 mt-4 flex-wrap w-full">
-              <div className="flex flex-col w-full max-w-64 h-80 bg-[#3B67A4] rounded-lg p-4">
-                <h3 className="text-white font-bold text-2xl text-center">
-                  Gratuito
-                </h3>
-                <div className="mt-4">
-                  <span className="text-white text-4xl font-black">
-                    <small className="font-light text-white text-lg">R$</small>0
+          </a>
+        </nav>
+
+        <div className="flex items-center gap-3">
+          <Link
+            href="/login"
+            className="hidden sm:inline-block px-4 py-2 text-sm font-semibold text-[#142F54] hover:text-[#3B67A4] transition-colors"
+          >
+            Acessar Painel
+          </Link>
+          <Link
+            href="/register"
+            className="px-5 py-2.5 rounded-xl bg-[#3B67A4] hover:bg-[#3B67A4]/90 text-white font-bold text-sm shadow-lg shadow-[#3B67A4]/20 transition-all transform hover:-translate-y-0.5"
+          >
+            Criar Conta Grátis
+          </Link>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-32 px-4 lg:px-12 bg-[#EAEBFF]">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#3B67A4]/15 border border-[#3B67A4]/30 text-xs sm:text-sm font-semibold text-[#142F54]">
+              <img src="/minkhead.png" alt="Mink" className="w-4 h-4 object-contain" />
+              <span>Arquitetura Modular 2.0 • IA + Utilidades + Diversão no WhatsApp</span>
+            </div>
+
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-[#142F54] leading-[1.1]">
+              O Bot de WhatsApp que você monta <span className="text-[#3B67A4]">do jeito do seu grupo.</span>
+            </h1>
+
+            <p className="text-lg sm:text-xl text-[#142F54]/80 max-w-2xl mx-auto lg:mx-0 font-normal leading-relaxed">
+              Comece <strong className="text-[#142F54]">100% grátis</strong> com módulos essenciais ilimitados e franquias mensais, ou desbloqueie o poder total com o Plano Full Ultimate por R$ 39,90/mês.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-4">
+              <Link
+                href="/register"
+                className="w-full sm:w-auto px-8 py-4 rounded-xl bg-[#3B67A4] hover:bg-[#3B67A4]/90 text-white font-extrabold text-base shadow-xl shadow-[#3B67A4]/30 transition-all transform hover:-translate-y-1 text-center"
+              >
+                Montar Meu Bot Grátis →
+              </Link>
+              <a
+                href="https://wa.me/5583996992365?text=Ol%C3%A1%2C%20quero%20conhecer%20o%20MinkBot%202.0!"
+                target="_blank"
+                rel="noreferrer"
+                className="w-full sm:w-auto px-6 py-4 rounded-xl bg-white border border-[#3B67A4]/30 hover:bg-[#3B67A4]/10 text-[#142F54] font-bold text-base transition-all text-center flex items-center justify-center gap-2 shadow-sm"
+              >
+                <span>Adicionar no WhatsApp (+55 83 99699-2365)</span>
+              </a>
+            </div>
+
+            <div className="pt-4 flex items-center justify-center lg:justify-start gap-6 text-xs text-[#142F54]/70">
+              <span className="flex items-center gap-1.5">Sem cartão de crédito para testar</span>
+              <span className="flex items-center gap-1.5">Ativação em 15 segundos</span>
+              <span className="flex items-center gap-1.5">99.9% Uptime</span>
+            </div>
+          </div>
+
+          {/* Interactive WhatsApp Terminal / Live Chat Simulator in Hero */}
+          <div className="lg:col-span-5" id="simulador">
+            <div className="bg-[#142F54] border border-[#3B67A4]/40 rounded-2xl shadow-2xl overflow-hidden">
+              <div className="bg-[#0D203A] px-4 py-3 border-b border-[#3B67A4]/30 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-3 h-3 rounded-full bg-red-500/80" />
+                  <div className="w-3 h-3 rounded-full bg-yellow-500/80" />
+                  <div className="w-3 h-3 rounded-full bg-green-500/80" />
+                  <span className="ml-2 text-xs font-semibold text-[#EAEBFF] flex items-center gap-1.5">
+                    MinkBot 2.0 • Grupo VIP
                   </span>
-                  <small className="font-light text-white text-lg">
-                    ,00/mês
-                  </small>
                 </div>
-                <div className="mt-4">
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Gerar Figurinhas</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Solicitar Filmes</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Comandos de Jogos</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareX color="#dbeafe" />
-                    <p className="text-blue-100">Acesso limitado</p>
-                  </div>
-                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
+                  ONLINE
+                </span>
               </div>
-              <div className="flex flex-col w-full max-w-64 h-80 bg-[#142F54] rounded-lg p-4">
-                <h3 className="text-white font-bold text-2xl text-center">
-                  Premium
-                </h3>
-                <div className="mt-4">
-                  <span className="text-white text-4xl font-black">
-                    <small className="font-light text-white text-lg">R$</small>
-                    4
-                  </span>
-                  <small className="font-light text-white text-lg">
-                    ,90/mês
-                  </small>
+
+              <div className="p-4 bg-[#0a192f] space-y-3 min-h-[220px] flex flex-col justify-between">
+                <div className="space-y-3">
+                  <div className="flex items-end gap-2">
+                    <div className="w-8 h-8 rounded-full bg-[#3B67A4] flex items-center justify-center text-xs font-bold text-white shrink-0">
+                      M
+                    </div>
+                    <div className="bg-[#142F54] border border-[#3B67A4]/30 rounded-2xl rounded-bl-sm p-3 text-xs text-[#EAEBFF] max-w-[85%] shadow">
+                      <p className="font-semibold text-white mb-1">MinkBot 2.0</p>
+                      <p>Clique em um comando abaixo para testar instantaneamente a resposta no WhatsApp:</p>
+                    </div>
+                  </div>
+
+                  {/* Simulated Bubble Response */}
+                  <div className="flex items-end gap-2 justify-end">
+                    <div className="bg-[#3B67A4] rounded-2xl rounded-br-sm p-3 text-xs text-white max-w-[85%] shadow font-mono">
+                      {simCommand}
+                    </div>
+                  </div>
+
+                  <div className="flex items-end gap-2">
+                    <div className="w-8 h-8 rounded-full bg-[#3B67A4] flex items-center justify-center text-xs font-bold text-white shrink-0">
+                      M
+                    </div>
+                    <div className="bg-[#142F54] border border-[#3B67A4]/30 rounded-2xl rounded-bl-sm p-3 text-xs text-[#EAEBFF] max-w-[85%] shadow">
+                      {simLoading ? (
+                        <span className="text-emerald-400 font-medium">Processando comando...</span>
+                      ) : (
+                        <p className="text-white leading-relaxed">{simOutput}</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-4">
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Gerar Figurinhas</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Solicitar Filmes</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Comandos de Jogos</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Comandos de IA</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Comandos de imagens</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">Comandos de voz</p>
-                  </div>
-                  <div className="flex flex-row items-center gap-2">
-                    <BiSolidMessageSquareCheck color="#dbeafe" />
-                    <p className="text-blue-100">e MUITO MAIS</p>
-                  </div>
+
+                {/* Quick Command Pills */}
+                <div className="pt-3 border-t border-[#3B67A4]/20 flex flex-wrap gap-1.5">
+                  {[
+                    { cmd: "-ss", label: "-ss (Som)" },
+                    { cmd: "-resumo", label: "-resumo" },
+                    { cmd: "-cnpj 00000000000191", label: "-cnpj" },
+                    { cmd: "-fipe honda civic", label: "-fipe" },
+                    { cmd: "-dolar", label: "-dolar" },
+                    { cmd: "-sorteio Pix R$ 50", label: "-sorteio" },
+                  ].map((item) => (
+                    <button
+                      key={item.cmd}
+                      onClick={() => runSimulation(item.cmd)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+                        simCommand === item.cmd
+                          ? "bg-[#3B67A4] text-white font-bold shadow"
+                          : "bg-[#142F54] hover:bg-[#3B67A4]/30 text-[#EAEBFF] border border-[#3B67A4]/30"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
           </div>
-        </section>
-        <div className="h-2 w-full bg-gradient-to-r from-[#142F54] to-[#3B67A4]"></div>
-      </main>
-    </>
+        </div>
+      </section>
+
+      {/* Interactive "Monte seu Bot" Builder Section */}
+      <section id="modulos" className="py-20 px-4 lg:px-12 bg-[#EAEBFF] border-t border-b border-[#3B67A4]/20">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center max-w-3xl mx-auto mb-12 space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#3B67A4]/15 border border-[#3B67A4]/30 text-xs font-semibold text-[#142F54]">
+              Monte seu Bot
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-black text-[#142F54]">
+              Escolha os módulos ideais para o seu grupo
+            </h2>
+            <p className="text-[#142F54]/80 text-base">
+              Ative ou desative funcionalidades. Módulos básicos são grátis, enquanto recursos avançados de IA e mídia possuem preços avulsos ou são ilimitados no Plano Full.
+            </p>
+
+            {/* Category Filter Tabs */}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-4">
+              {[
+                { key: "TODOS", label: "Todos" },
+                { key: "STICKERS", label: "Figurinhas" },
+                { key: "AI", label: "IA & Resumo" },
+                { key: "UTILITIES", label: "Consultas & Úteis" },
+                { key: "MODERATION", label: "Moderação" },
+                { key: "GAMES", label: "Jogos" },
+                { key: "AUDIO", label: "Áudio & Mídia" },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                    activeTab === tab.key
+                      ? "bg-[#3B67A4] text-white shadow-lg shadow-[#3B67A4]/30"
+                      : "bg-white text-[#142F54] hover:bg-[#3B67A4]/10 border border-[#3B67A4]/20"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Cards Grid */}
+            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {filteredCatalog.map((item) => {
+                const isSelected = selectedSlugs.includes(item.slug);
+                return (
+                  <div
+                    key={item.slug}
+                    onClick={() => toggleFeature(item.slug)}
+                    className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between relative overflow-hidden ${
+                      isSelected
+                        ? "bg-white border-2 border-[#3B67A4] shadow-xl shadow-[#3B67A4]/15 ring-2 ring-[#3B67A4]/20"
+                        : "bg-white/80 border-[#3B67A4]/20 hover:border-[#3B67A4]/50 shadow-sm"
+                    }`}
+                  >
+                    {item.badge && (
+                      <span className="absolute top-3 right-3 text-[10px] px-2.5 py-0.5 rounded-full bg-[#3B67A4]/15 border border-[#3B67A4]/30 text-[#142F54] font-bold">
+                        {item.badge}
+                      </span>
+                    )}
+
+                    <div>
+                      <div className="flex items-center gap-3 mb-2">
+                        <div
+                          className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold transition-colors ${
+                            isSelected ? "bg-[#3B67A4] text-white" : "bg-[#EAEBFF] text-[#142F54] border border-[#3B67A4]/30"
+                          }`}
+                        >
+                          {isSelected ? "✓" : "+"}
+                        </div>
+                        <h3 className="text-base font-bold text-[#142F54] pr-12">{item.name}</h3>
+                      </div>
+
+                      <p className="text-xs font-mono text-[#3B67A4] font-semibold mb-2">{item.command}</p>
+                      <p className="text-xs text-[#142F54]/75 line-clamp-2 leading-relaxed mb-4">
+                        {item.description}
+                      </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-[#3B67A4]/15 flex items-center justify-between text-xs">
+                      <div>
+                        {item.addon_price === 0 ? (
+                          <span className="font-bold text-emerald-700">Grátis (Ilimitado)</span>
+                        ) : (
+                          <div>
+                            <span className="font-bold text-[#142F54]">
+                              R$ {item.addon_price.toFixed(2).replace(".", ",")}/mês
+                            </span>
+                            {item.free_monthly_limit !== null && item.free_monthly_limit > 0 && (
+                              <p className="text-[10px] text-[#142F54]/60">
+                                ou {item.free_monthly_limit}x grátis/mês no Free
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <span
+                        className={`font-bold px-2 py-0.5 rounded text-[11px] ${
+                          isSelected ? "bg-emerald-500/15 text-emerald-700 font-bold" : "bg-[#EAEBFF] text-[#142F54]/70"
+                        }`}
+                      >
+                        {isSelected ? "Ativo" : "Desativado"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Sticky Summary Card (Nota Fiscal Simples Style) */}
+            <div className="lg:col-span-4 sticky top-24">
+              <div className="bg-gradient-to-br from-[#142F54] to-[#3B67A4] border border-[#3B67A4] rounded-2xl p-6 shadow-2xl space-y-6 text-white">
+                <div className="flex items-center justify-between border-b border-white/20 pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <img src="/minkhead.png" alt="MinkBot" className="w-7 h-7 object-contain brightness-0 invert" />
+                    <h3 className="text-lg font-black text-white">Resumo do Seu Bot</h3>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={selectAll}
+                      className="text-[11px] text-[#EAEBFF] hover:underline font-bold"
+                    >
+                      Todos
+                    </button>
+                    <span className="text-white/40">•</span>
+                    <button
+                      onClick={selectOnlyFree}
+                      className="text-[11px] text-[#EAEBFF] hover:underline font-bold"
+                    >
+                      Só Grátis
+                    </button>
+                    <span className="text-white/40">•</span>
+                    <button
+                      onClick={clearAll}
+                      className="text-[11px] text-white/70 hover:underline font-bold"
+                    >
+                      Limpar
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-white/80">Módulos Selecionados:</span>
+                    <span className="font-bold text-white">{selectedSlugs.length} / 20</span>
+                  </div>
+
+                  <div className="bg-[#0D203A] rounded-xl p-3 border border-white/25 max-h-48 overflow-y-auto space-y-2">
+                    {selectedSlugs.length === 0 ? (
+                      <p className="text-xs text-white/50 italic text-center py-2">
+                        Nenhum módulo selecionado
+                      </p>
+                    ) : (
+                      selectedSlugs.map((slug) => {
+                        const item = CATALOG_FALLBACK.find((f) => f.slug === slug);
+                        if (!item) return null;
+                        return (
+                          <div key={slug} className="flex items-center justify-between text-xs text-white border-b border-white/10 pb-1.5 last:border-0 last:pb-0">
+                            <span className="truncate pr-2">{item.name}</span>
+                            <span className="font-mono shrink-0">
+                              {item.addon_price === 0 ? (
+                                <span className="text-emerald-400">R$ 0,00</span>
+                              ) : (
+                                <span className="text-emerald-300">+ R$ {item.addon_price.toFixed(2).replace(".", ",")}</span>
+                              )}
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Nota Fiscal Totals */}
+                <div className="bg-[#0D203A]/90 rounded-xl p-4 border border-white/20 space-y-2 text-xs">
+                  <div className="flex justify-between text-white/80">
+                    <span>Soma dos módulos:</span>
+                    <span className="font-mono font-bold">R$ {subtotal.toFixed(2).replace(".", ",")} /mês</span>
+                  </div>
+
+                  {subtotal > FULL_PLAN_PRICE && (
+                    <div className="flex justify-between text-emerald-400 font-semibold">
+                      <span>Desconto Teto Full Ultimate:</span>
+                      <span className="font-mono">- R$ {(subtotal - FULL_PLAN_PRICE).toFixed(2).replace(".", ",")}</span>
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-white/15 flex items-center justify-between text-sm font-black">
+                    <span className="text-white">Valor Final:</span>
+                    <span className="text-emerald-400 text-lg font-mono">
+                      R$ {finalPrice.toFixed(2).replace(".", ",")} /mês
+                    </span>
+                  </div>
+
+                  {finalPrice === 0 && (
+                    <p className="text-[10px] text-emerald-300 text-center font-bold">
+                      Grátis para sempre
+                    </p>
+                  )}
+
+                  {subtotal > FULL_PLAN_PRICE && (
+                    <div className="mt-2 bg-white/10 p-2 rounded text-center text-[11px] text-emerald-300 font-bold border border-white/15">
+                      Mais econômico: Teto do Plano Full aplicado!
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  onClick={handleSaveConfig}
+                  className="w-full py-3.5 rounded-xl bg-white hover:bg-[#EAEBFF] text-[#142F54] font-extrabold text-sm shadow-xl transition-all text-center block"
+                >
+                  Salvar Configuração no Painel →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Mid-Page Highlight Band */}
+      <section className="py-12 bg-gradient-to-r from-[#142F54] to-[#3B67A4] text-white px-4 text-center shadow-inner">
+        <div className="max-w-5xl mx-auto space-y-3">
+          <h3 className="text-2xl sm:text-3xl font-black">Mais de 4.200 grupos no WhatsApp já usam o MinkBot 2.0</h3>
+          <p className="text-white/80 text-sm max-w-2xl mx-auto">
+            Automatize figurinhas com som, resumos inteligentes de fofocas e consultas em segundos sem sair do chat.
+          </p>
+        </div>
+      </section>
+
+      {/* How it Works Section */}
+      <section id="como-funciona" className="py-20 px-4 lg:px-12 bg-[#EAEBFF]">
+        <div className="max-w-7xl mx-auto text-center space-y-12">
+          <div className="max-w-2xl mx-auto space-y-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#3B67A4]/15 border border-[#3B67A4]/30 text-xs font-semibold text-[#142F54]">
+              Simples e Rápido
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-black text-[#142F54]">
+              Como colocar o MinkBot no seu grupo em 3 passos
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-left">
+            <div className="bg-white border border-[#3B67A4]/20 rounded-2xl p-6 space-y-4 shadow-sm">
+              <div className="w-12 h-12 rounded-xl bg-[#3B67A4] flex items-center justify-center font-black text-white text-lg shadow-md">
+                1
+              </div>
+              <h3 className="text-xl font-bold text-[#142F54]">Monte ou Escolha o Plano</h3>
+              <p className="text-sm text-[#142F54]/75 leading-relaxed">
+                Selecione os recursos desejados no construtor acima ou escolha o plano Full Ultimate para acesso completo.
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#3B67A4]/20 rounded-2xl p-6 space-y-4 shadow-sm">
+              <div className="w-12 h-12 rounded-xl bg-[#3B67A4] flex items-center justify-center font-black text-white text-lg shadow-md">
+                2
+              </div>
+              <h3 className="text-xl font-bold text-[#142F54]">Conecte seu WhatsApp</h3>
+              <p className="text-sm text-[#142F54]/75 leading-relaxed">
+                Escaneie o QR Code seguro ou adicione nosso número oficial para vincular o bot ao seu grupo instantaneamente.
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#3B67A4]/20 rounded-2xl p-6 space-y-4 shadow-sm">
+              <div className="w-12 h-12 rounded-xl bg-[#3B67A4] flex items-center justify-center font-black text-white text-lg shadow-md">
+                3
+              </div>
+              <h3 className="text-xl font-bold text-[#142F54]">Curta com a Galera</h3>
+              <p className="text-sm text-[#142F54]/75 leading-relaxed">
+                Use comandos como <code className="text-[#3B67A4] font-mono font-semibold">-ss</code>, <code className="text-[#3B67A4] font-mono font-semibold">-resumo</code> e divirta-se sem limites.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing Section (Full Ultimate = R$ 39,90/mês) */}
+      <section id="planos" className="py-20 px-4 lg:px-12 bg-[#EAEBFF] border-t border-[#3B67A4]/20">
+        <div className="max-w-7xl mx-auto space-y-12">
+          <div className="text-center max-w-2xl mx-auto space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#3B67A4]/15 border border-[#3B67A4]/30 text-xs font-semibold text-[#142F54]">
+              Planos Transparentes
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-black text-[#142F54]">
+              Investimento inteligente para o seu grupo
+            </h2>
+            <p className="text-[#142F54]/80 text-base">
+              Escolha entre o plano gratuito com franquias mensais, o customizado por módulos ou o Full Ilimitado por R$ 39,90/mês.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+            {/* Tier 1: Freemium */}
+            <div className="bg-white border border-[#3B67A4]/20 rounded-3xl p-8 flex flex-col justify-between shadow-lg">
+              <div className="space-y-6">
+                <div>
+                  <span className="text-xs font-bold text-[#142F54]/60 uppercase tracking-widest">Iniciante</span>
+                  <h3 className="text-2xl font-black text-[#142F54] mt-1">Plano Freemium</h3>
+                  <p className="text-xs text-[#142F54]/70 mt-1">Para grupos que querem diversão básica sem gastar nada.</p>
+                </div>
+
+                <div className="flex items-baseline gap-1">
+                  <span className="text-4xl sm:text-5xl font-black text-[#142F54]">R$ 0</span>
+                  <span className="text-sm text-[#142F54]/60">/mês</span>
+                </div>
+
+                <ul className="space-y-3 text-sm text-[#142F54]/80">
+                  <li className="flex items-center gap-2.5">Jogos ilimitados (Adedonha, Eu Nunca)</li>
+                  <li className="flex items-center gap-2.5">Franquias mensais em recursos avançados</li>
+                  <li className="flex items-center gap-2.5">Consultas CEP e Cotações ilimitadas</li>
+                  <li className="flex items-center gap-2.5 text-[#142F54]/40">Sem IA ilimitada</li>
+                </ul>
+              </div>
+
+              <div className="pt-8">
+                <Link
+                  href="/register"
+                  className="w-full py-3.5 rounded-xl bg-[#EAEBFF] border border-[#3B67A4]/30 hover:bg-[#3B67A4]/10 text-[#142F54] font-bold text-sm transition-all text-center block"
+                >
+                  Começar Grátis
+                </Link>
+              </div>
+            </div>
+
+            {/* Tier 2: Modular Custom */}
+            <div className="bg-white border border-[#3B67A4]/35 rounded-3xl p-8 flex flex-col justify-between shadow-lg relative">
+              <div className="space-y-6">
+                <div>
+                  <span className="text-xs font-bold text-[#3B67A4] uppercase tracking-widest">Flexível</span>
+                  <h3 className="text-2xl font-black text-[#142F54] mt-1">Modular Custom</h3>
+                  <p className="text-xs text-[#142F54]/70 mt-1">Pague apenas pelos recursos específicos que adicionar.</p>
+                </div>
+
+                <div className="flex items-baseline gap-1">
+                  <span className="text-xs font-semibold text-[#142F54]/60">A partir de</span>
+                  <span className="text-4xl sm:text-5xl font-black text-[#142F54]">R$ 2,90</span>
+                  <span className="text-sm text-[#142F54]/60">/mês</span>
+                </div>
+
+                <ul className="space-y-3 text-sm text-[#142F54]/80">
+                  <li className="flex items-center gap-2.5">Monte sua própria combinação</li>
+                  <li className="flex items-center gap-2.5">Adicione IA ou Anti-link avulsos</li>
+                  <li className="flex items-center gap-2.5">Teto garantido no valor do Full</li>
+                  <li className="flex items-center gap-2.5">Altere os módulos a qualquer momento</li>
+                </ul>
+              </div>
+
+              <div className="pt-8">
+                <a
+                  href="#modulos"
+                  className="w-full py-3.5 rounded-xl bg-[#3B67A4]/15 border border-[#3B67A4]/40 hover:bg-[#3B67A4]/25 text-[#142F54] font-bold text-sm transition-all text-center block"
+                >
+                  Montar no Construtor
+                </a>
+              </div>
+            </div>
+
+            {/* Tier 3: Full Ultimate (R$ 39,90/mês) */}
+            <div className="bg-gradient-to-br from-[#142F54] to-[#3B67A4] border-2 border-[#3B67A4] rounded-3xl p-8 flex flex-col justify-between shadow-2xl relative transform lg:-translate-y-3 text-white">
+              <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-[#3B67A4] text-white font-extrabold text-xs px-4 py-1.5 rounded-full shadow-lg border border-white/30 tracking-wide uppercase">
+                Mais escolhido
+              </div>
+
+              <div className="space-y-6 pt-2">
+                <div>
+                  <span className="text-xs font-bold text-emerald-300 uppercase tracking-widest">Ilimitado & Premium</span>
+                  <h3 className="text-2xl font-black text-white mt-1">Full Ultimate</h3>
+                  <p className="text-xs text-white/80 mt-1">Acesso completo a absolutamente todas as ferramentas sem travas.</p>
+                </div>
+
+                <div className="flex items-baseline gap-1">
+                  <span className="text-4xl sm:text-5xl font-black text-white">R$ 39,90</span>
+                  <span className="text-sm text-white/70">/mês</span>
+                </div>
+
+                <ul className="space-y-3 text-sm text-white">
+                  <li className="flex items-center gap-2.5"><strong className="text-white">TODAS as 39+ funcionalidades</strong> ilimitadas</li>
+                  <li className="flex items-center gap-2.5"><strong className="text-white">IA GPT-4o & Resumo de Grupo</strong> ilimitados</li>
+                  <li className="flex items-center gap-2.5"><strong className="text-white">Figurinhas com Som (-ss)</strong> ilimitadas</li>
+                  <li className="flex items-center gap-2.5">Proteção Anti-link e Moderação avançada</li>
+                  <li className="flex items-center gap-2.5">Suporte prioritário via WhatsApp VIP</li>
+                </ul>
+              </div>
+
+              <div className="pt-8">
+                <Link
+                  href="/register?plan=full"
+                  className="w-full py-4 rounded-xl bg-white hover:bg-[#EAEBFF] text-[#142F54] font-black text-base shadow-xl transition-all text-center block"
+                >
+                  Assinar Full Ultimate →
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer (With white inverted minkhead.png) */}
+      <footer className="bg-[#142F54] border-t border-[#3B67A4]/30 py-12 px-4 lg:px-12 text-center text-xs text-white/70 space-y-4">
+        <div className="flex items-center justify-center gap-2 font-black text-white text-base">
+          <img src="/minkhead.png" alt="MinkBot" className="w-7 h-7 object-contain brightness-0 invert" />
+          MinkBot <span className="text-[#3B67A4] font-light">2.0</span>
+        </div>
+        <p>WhatsApp é uma marca registrada da Meta Platforms Inc. O MinkBot não possui vínculo oficial com o WhatsApp.</p>
+        <p>© 2026 MinkBot 2.0. Todos os direitos reservados.</p>
+      </footer>
+    </div>
   );
 }
