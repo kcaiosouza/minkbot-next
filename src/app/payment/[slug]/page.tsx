@@ -142,35 +142,38 @@ export default function PaymentPage() {
   function onSubmit(data: z.infer<typeof FormSchema>) {}
 
   function onKYCSubmit(data: z.infer<typeof KYCFormSchema>) {
-    toast.success("Dados KYC enviados com sucesso!");
     setFormKYCOpen(false);
     setPaymentPIXOpen(true);
     handlePaymentPIX();
   }
 
   async function handlePaymentPIX() {
+    stopPolling();
+    setPixCopiaCola('');
     try {
       // O valor é calculado pela API (plano FULL); não enviamos amount.
       const response = await api.post('/payments/pix', {
         group_id: group.id,
         payer_name: kycForm.getValues('fullName'),
-        payer_document: kycForm.getValues('cpf'),
+        payer_document: kycForm.getValues('cpf').replace(/\D/g, ''),
         plan_type: 'FULL',
       });
 
-      setResponsePaymentData(response.data);
-      setPixCopiaCola(response.data.pix_copy_paste || '');
-
-      const paymentId = response.data.payment_id;
-      if (paymentId) {
-        stopPolling();
-        pollRef.current = setInterval(() => {
-          checkPaymentStatus(paymentId);
-        }, 5000);
+      const { pix_copy_paste: copyPaste, payment_id: paymentId } = response.data ?? {};
+      if (!copyPaste || !paymentId) {
+        setPaymentPIXOpen(false);
+        toast.error("A cobrança Pix não retornou um código válido. Tente novamente.");
+        return;
       }
-    } catch (error) {
+
+      setResponsePaymentData(response.data);
+      setPixCopiaCola(copyPaste);
+      pollRef.current = setInterval(() => {
+        checkPaymentStatus(paymentId);
+      }, 5000);
+    } catch (error: any) {
       setPaymentPIXOpen(false);
-      toast.error("Erro ao gerar pagamento PIX. Tente novamente.");
+      toast.error(error.response?.data?.error || "Erro ao gerar pagamento PIX. Tente novamente.");
     }
   }
 
@@ -228,18 +231,67 @@ export default function PaymentPage() {
           </div>
         )}
 
-        {/* @ts-ignore */}
-        <FormKYC isOpen={formKYCOpen} onOpenChange={setFormKYCOpen} form={kycForm} onSubmit={onKYCSubmit} />
-        {/* @ts-ignore */}
-        <PaymentPIX isOpen={paymentPIXOpen} onOpenChange={setPaymentPIXOpen} pixCopiaCola={pixCopiaCola}>
-          {pixCopiaCola && (
-            <div className="flex flex-col items-center space-y-3">
-              <QRCodeSVG value={pixCopiaCola} size={180} />
-              <Button onClick={() => copyToClipboard(pixCopiaCola)} className="bg-[#142F54] text-white text-xs">
-                Copiar PIX Copia e Cola
+        <FormKYC
+          isOpen={formKYCOpen}
+          onOpenChange={setFormKYCOpen}
+          title="Preencha o formulário"
+          description="Informe seus dados para gerar o Pix."
+        >
+          <Form {...kycForm}>
+            <form onSubmit={kycForm.handleSubmit(onKYCSubmit)} className="flex flex-col gap-4 w-full">
+              <FormField
+                control={kycForm.control}
+                name="cpf"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>CPF</FormLabel>
+                    <FormControl>
+                      <CPFInput {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={kycForm.control}
+                name="fullName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Nome completo</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Nome completo" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <Button type="submit" className="w-full bg-[#142F54] hover:bg-[#3B67A4] text-white cursor-pointer">
+                Gerar Pix
               </Button>
-            </div>
-          )}
+            </form>
+          </Form>
+        </FormKYC>
+        <PaymentPIX
+          isOpen={paymentPIXOpen}
+          onOpenChange={setPaymentPIXOpen}
+          title="Realize o pagamento"
+          description="Escaneie o QR Code ou copie o código para pagar."
+        >
+          <div className="flex flex-col items-center space-y-3">
+            {pixCopiaCola ? (
+              <>
+                <QRCodeSVG value={pixCopiaCola} size={180} />
+                <Button onClick={() => copyToClipboard(pixCopiaCola)} className="bg-[#142F54] text-white text-xs">
+                  Copiar PIX Copia e Cola
+                </Button>
+              </>
+            ) : (
+              <>
+                <Skeleton className="h-[180px] w-[180px]" />
+                <p className="text-xs text-[#3B67A4]">Gerando Pix...</p>
+              </>
+            )}
+          </div>
         </PaymentPIX>
         <PaymentVerified selectedPlan={selectedPlan} isOpen={paymentCheckedOpen} onOpenChange={setPaymentCheckedOpen} title="Pagamento aprovado!" />
         <Toaster position="top-center" />
