@@ -170,12 +170,12 @@ export default function LandingPage() {
                 Montar Meu Bot Grátis →
               </Link>
               <a
-                href="https://wa.me/5583996992365?text=Ol%C3%A1%2C%20quero%20conhecer%20o%20MinkBot%202.0!"
+                href="https://wa.me/558396166265?text=Ol%C3%A1%2C%20quero%20conhecer%20o%20MinkBot%202.0!"
                 target="_blank"
                 rel="noreferrer"
                 className="w-full sm:w-auto px-6 py-4 rounded-xl bg-white border border-[#3B67A4]/30 hover:bg-[#3B67A4]/10 text-[#142F54] font-bold text-base transition-all text-center flex items-center justify-center gap-2 shadow-sm"
               >
-                <span>Adicionar no WhatsApp (+55 83 99699-2365)</span>
+                <span>Adicionar no WhatsApp (+55 83 9616-6265)</span>
               </a>
             </div>
 

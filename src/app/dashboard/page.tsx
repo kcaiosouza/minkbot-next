@@ -448,8 +448,8 @@ export default function DashboardPage() {
             </div>
             <div>
               <p className="text-xs text-blue-100/80">
-                Bot Number: <span className="text-white font-semibold">+55 83 99699-2365</span>
-                <button onClick={() => copyToClipboard('+5583996992365')} className="ml-1.5 text-blue-200 hover:text-white inline-flex items-center">
+                Bot Number: <span className="text-white font-semibold">+55 83 9616-6265</span>
+                <button onClick={() => copyToClipboard('+558396166265')} className="ml-1.5 text-blue-200 hover:text-white inline-flex items-center">
                   <Copy className="h-3 w-3" />
                 </button>
               </p>
