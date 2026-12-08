@@ -5,6 +5,7 @@ import OfflineBanner from "@/components/others/offlineBanner";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.minkbot.com.br"),
   title: "MinkBot 2.0 | O Bot de WhatsApp Modular com IA",
   description:
     "Transforme seu grupo de WhatsApp com Figurinhas com Som (-ss), Resumo de Grupo por IA, Consultas CNPJ/FIPE e Jogos.",

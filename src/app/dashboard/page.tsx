@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { api, CATALOG_FALLBACK } from '@/services/api';
+import { api, CATALOG_FALLBACK, FULL_PLAN_PRICE } from '@/services/api';
 import { BOT_OFFLINE } from '@/lib/botStatus';
 import { toast, Toaster } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -18,10 +18,30 @@ import {
 type PaymentRecord = {
   id: string;
   amount: number;
-  status: 'APPROVED' | 'PENDING' | 'FAILED';
+  status: 'APPROVED' | 'PENDING' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
   created_at: string;
-  error_code?: string;
-  error_message?: string;
+};
+
+const PAYMENT_STATUS_LABEL: Record<PaymentRecord['status'], string> = {
+  APPROVED: 'Aprovado com sucesso',
+  PENDING: 'Aguardando pagamento',
+  FAILED: 'Falhou',
+  EXPIRED: 'Pix vencido, gere outro',
+  REFUNDED: 'Devolvido',
+};
+
+const PAID_MODULES = CATALOG_FALLBACK.filter((f) => f.addon_price > 0);
+
+const formatBRL = (value: number) => `R$ ${value.toFixed(2).replace('.', ',')}`;
+
+type FeatureState = {
+  is_enabled: boolean;
+  /** Valor que está salvo na API; só o que difere dele é enviado ao salvar. */
+  saved_enabled: boolean;
+  used_count: number;
+  free_monthly_limit: number;
+  /** Sem cota: grupo no Full ou módulo avulso pago. */
+  unlimited: boolean;
 };
 
 type Group = {
@@ -32,7 +52,7 @@ type Group = {
   plan_id: string;
   plan_name: string;
   expires_at: string;
-  features: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }>;
+  features: Record<string, FeatureState>;
   payments: PaymentRecord[];
 };
 
@@ -47,10 +67,11 @@ export default function DashboardPage() {
   const [showAddGroupModal, setShowAddGroupModal] = useState(false);
   const [showClaimModal, setShowClaimModal] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
-  const [newGroupWhatsAppId, setNewGroupWhatsAppId] = useState('');
   const [claimCodeInput, setClaimCodeInput] = useState('');
 
   const [showPixModal, setShowPixModal] = useState(false);
+  const [checkoutPlan, setCheckoutPlan] = useState<'FULL' | 'CUSTOM'>('FULL');
+  const [checkoutSlugs, setCheckoutSlugs] = useState<string[]>([]);
   const [payerName, setPayerName] = useState('');
   const [payerCpf, setPayerCpf] = useState('');
   const [pixData, setPixData] = useState<{ qr_code: string; copy_paste: string; payment_id: string } | null>(null);
@@ -115,23 +136,29 @@ export default function DashboardPage() {
         const usageMap: Record<string, number> = {};
         if (Array.isArray(g.usages)) {
           g.usages.forEach((u: any) => {
-            if (u.command_slug) usageMap[u.command_slug] = u.count || 0;
+            if (u.feature_slug) usageMap[u.feature_slug] = u.used_count || 0;
           });
         }
 
-        const featMap: Record<string, { is_enabled: boolean; used_count: number; free_monthly_limit: number }> = {};
+        const featMap: Record<string, FeatureState> = {};
         const apiFeatures = Array.isArray(g.features) ? g.features : [];
+        const isFull = g.plan_type === 'FULL' && (!g.plan_expires_at || new Date(g.plan_expires_at) > new Date());
 
         CATALOG_FALLBACK.forEach((cf: any) => {
           const found = apiFeatures.find((f: any) => (f.slug || f.feature_slug || f.feature?.slug) === cf.slug);
-          const customLimit = found?.custom_monthly_limit ?? found?.feature?.free_monthly_limit ?? cf.free_monthly_limit ?? 10;
-          const isEnabled = found ? Boolean(found.is_enabled) : (cf.is_free_by_default ?? true);
+          // Mesma regra do /bot/authorize: o limite personalizado só vale para módulo pago.
+          const isPaid = Boolean(found?.paid_until && new Date(found.paid_until) > new Date());
+          const monthlyLimit = (isPaid ? found.custom_monthly_limit : null) ?? found?.feature?.free_monthly_limit ?? cf.free_monthly_limit ?? 10;
+          // Sem registro na API o bot libera o módulo (dentro do plano), então aqui ele aparece ligado.
+          const isEnabled = found ? Boolean(found.is_enabled) : true;
           const used = usageMap[cf.slug] ?? 0;
 
           featMap[cf.slug] = {
             is_enabled: isEnabled,
+            saved_enabled: isEnabled,
             used_count: used,
-            free_monthly_limit: customLimit
+            free_monthly_limit: monthlyLimit,
+            unlimited: isFull || (isPaid && found.custom_monthly_limit == null)
           };
         });
 
@@ -139,9 +166,7 @@ export default function DashboardPage() {
           id: p.id || ('pay_' + Math.random()),
           amount: Number(p.amount || 39.90),
           status: p.status || 'PENDING',
-          created_at: p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : 'Agora',
-          error_code: p.error_code,
-          error_message: p.error_message
+          created_at: p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : 'Agora'
         })) : [];
 
         let planName = 'Free Freemium';
@@ -214,13 +239,13 @@ export default function DashboardPage() {
     try {
       const res = await api.post('/panel/groups', {
         name: newGroupName.trim(),
-        group_wid: newGroupWhatsAppId.trim() || undefined,
         selected_features: selectedFeatures.length > 0 ? selectedFeatures : undefined
       });
 
       localStorage.removeItem('minkbot_preselected_features');
+      // O que a pessoa montou na home já vem marcado na hora de assinar.
+      setCheckoutSlugs(PAID_MODULES.map((f) => f.slug).filter((slug) => selectedFeatures.includes(slug)));
       setNewGroupName('');
-      setNewGroupWhatsAppId('');
       setShowAddGroupModal(false);
       toast.success('Grupo criado com sucesso!');
       await loadGroups(res.data?.group?.id);
@@ -250,7 +275,7 @@ export default function DashboardPage() {
   const handleToggleFeature = (featureSlug: string) => {
     if (!activeGroup) return;
     const currentFeats = activeGroup.features || {};
-    const targetFeat = currentFeats[featureSlug] || { is_enabled: true, used_count: 0, free_monthly_limit: 10 };
+    const targetFeat = currentFeats[featureSlug] || { is_enabled: true, saved_enabled: true, used_count: 0, free_monthly_limit: 10, unlimited: false };
     const currentVal = targetFeat.is_enabled;
 
     const updatedFeatures = {
@@ -267,12 +292,26 @@ export default function DashboardPage() {
 
   const handleSaveModules = async () => {
     if (!activeGroup) return;
+    const groupId = activeGroup.id;
+    // Só o que o usuário mudou: mandar o catálogo inteiro gravaria módulos em que ele nem tocou.
+    const changed = Object.entries(activeGroup.features)
+      .filter(([, f]) => f.is_enabled !== f.saved_enabled)
+      .map(([slug, f]) => ({ slug, is_enabled: f.is_enabled }));
+    if (changed.length === 0) {
+      toast.info('Nenhuma alteração para salvar.');
+      return;
+    }
+
     try {
-      const payloadFeatures = CATALOG_FALLBACK.map((f: any) => ({
-        slug: f.slug,
-        is_enabled: Boolean(activeGroup.features?.[f.slug]?.is_enabled)
+      await api.put(`/panel/groups/${groupId}/features`, { features: changed });
+      setGroups((prev) => prev.map((g) => {
+        if (g.id !== groupId) return g;
+        const features = { ...g.features };
+        changed.forEach(({ slug, is_enabled }) => {
+          features[slug] = { ...features[slug], saved_enabled: is_enabled };
+        });
+        return { ...g, features };
       }));
-      await api.put(`/panel/groups/${activeGroup.id}/features`, { features: payloadFeatures });
       toast.success('Módulos do grupo salvos com sucesso!');
     } catch (err: any) {
       toast.error(err.response?.data?.error || 'Erro ao salvar módulos.');
@@ -286,7 +325,7 @@ export default function DashboardPage() {
     CATALOG_FALLBACK.forEach((feat: any) => {
       const slug = feat.slug;
       if (!newFeats[slug]) {
-        newFeats[slug] = { is_enabled: true, used_count: 0, free_monthly_limit: feat.free_monthly_limit ?? 10 };
+        newFeats[slug] = { is_enabled: true, saved_enabled: true, used_count: 0, free_monthly_limit: feat.free_monthly_limit ?? 10, unlimited: false };
       }
 
       if (presetType === 'free') {
@@ -303,6 +342,17 @@ export default function DashboardPage() {
     toast.success('Preset aplicado com sucesso!');
   };
 
+  const modulesTotal = PAID_MODULES.filter((f) => checkoutSlugs.includes(f.slug)).reduce((sum, f) => sum + f.addon_price, 0);
+  // A partir do preço do Full, a API cobra o Full e libera tudo.
+  const modulesReachFull = modulesTotal >= FULL_PLAN_PRICE;
+  const checkoutPrice = checkoutPlan === 'FULL' ? FULL_PLAN_PRICE : Math.min(modulesTotal, FULL_PLAN_PRICE);
+
+  const openCheckout = (plan: 'FULL' | 'CUSTOM') => {
+    setCheckoutPlan(plan);
+    setPixData(null);
+    setShowPixModal(true);
+  };
+
   const handleGeneratePix = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payerName || !payerCpf) {
@@ -316,7 +366,8 @@ export default function DashboardPage() {
         group_id: activeGroup?.id,
         payer_name: payerName,
         payer_document: payerCpf,
-        plan_type: 'FULL'
+        plan_type: checkoutPlan,
+        selected_features: checkoutPlan === 'CUSTOM' ? checkoutSlugs : undefined
       });
       const copyPasteStr: string | undefined = res.data?.pix_copy_paste;
       const paymentId: string | undefined = res.data?.payment_id;
@@ -332,7 +383,7 @@ export default function DashboardPage() {
       });
       toast.success('QR Code Pix gerado com sucesso!');
     } catch (err: any) {
-      toast.error(err.response?.data?.error || err.response?.data?.details || 'Erro ao gerar cobrança Pix.');
+      toast.error(err.response?.data?.error || 'Erro ao gerar cobrança Pix.');
       await loadGroups(activeGroup?.id);
     }
   };
@@ -361,7 +412,7 @@ export default function DashboardPage() {
       const st = activeGroup.features[f.slug];
       const used = st?.used_count ?? 0;
       const limit = st?.free_monthly_limit ?? f.free_monthly_limit ?? 10;
-      if (used >= limit) reachedLimitCount++;
+      if (!st?.unlimited && used >= limit) reachedLimitCount++;
     });
   }
 
@@ -492,7 +543,7 @@ export default function DashboardPage() {
                     <span className="text-xs text-[#3B67A4]">Expira em: {activeGroup.expires_at}</span>
                   </div>
                   <h2 className="text-2xl font-black text-[#142F54]">{activeGroup.group_name}</h2>
-                  <p className="text-xs text-[#3B67A4] font-mono mt-1">ID: {activeGroup.group_id} | Claim: {activeGroup.claim_code || 'MINK-DEMO'}</p>
+                  <p className="text-xs text-[#3B67A4] font-mono mt-1">ID: {activeGroup.group_id}{activeGroup.claim_code ? ` | Envie no grupo: -vincular ${activeGroup.claim_code}` : ''}</p>
                 </div>
 
                 <div className="flex items-center gap-2 bg-[#EAEBFF] p-1.5 rounded-2xl border border-[#3B67A4]/25">
@@ -551,7 +602,7 @@ export default function DashboardPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {CATALOG_FALLBACK.map((feature: any) => {
                       const feats = activeGroup.features || {};
-                      const featState = feats[feature.slug] ?? { is_enabled: feature.is_free_by_default ?? true, used_count: 0, free_monthly_limit: feature.free_monthly_limit ?? 10 };
+                      const featState = feats[feature.slug] ?? { is_enabled: true, used_count: 0, free_monthly_limit: feature.free_monthly_limit ?? 10 };
                       const isEnabled = featState.is_enabled;
                       const commandSlug = feature.command || ('-' + feature.slug);
 
@@ -624,18 +675,18 @@ export default function DashboardPage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {limitedFeaturesList.map((f: any) => {
-                      const st = activeGroup.features[f.slug] || { used_count: 0, free_monthly_limit: f.free_monthly_limit ?? 10 };
+                      const st = activeGroup.features[f.slug] || { used_count: 0, free_monthly_limit: f.free_monthly_limit ?? 10, unlimited: false };
                       const used = st.used_count;
                       const limit = st.free_monthly_limit;
-                      const isAlert = used >= limit;
-                      const pct = Math.min(100, Math.round((used / limit) * 100));
+                      const isAlert = !st.unlimited && used >= limit;
+                      const pct = st.unlimited ? 100 : Math.min(100, Math.round((used / limit) * 100));
 
                       return (
                         <div key={f.slug} className="bg-white border border-[#3B67A4]/20 p-5 rounded-2xl shadow-sm space-y-3">
                           <div className="flex items-center justify-between">
                             <h4 className="font-bold text-sm text-[#142F54]">{f.name}</h4>
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isAlert ? 'bg-red-500/15 text-red-700 border border-red-500/30' : 'bg-[#EAEBFF] text-[#3B67A4]'}`}>
-                              {used} / {limit}
+                              {st.unlimited ? 'Ilimitado' : `${used} / ${limit}`}
                             </span>
                           </div>
 
@@ -647,7 +698,7 @@ export default function DashboardPage() {
                           </div>
 
                           <p className="text-[11px] text-[#3B67A4]">
-                            {used} de {limit} usados este mês {isAlert ? '(Limite Atingido!)' : ''}
+                            {st.unlimited ? `${used} usados este mês` : `${used} de ${limit} usados este mês`} {isAlert ? '(Limite Atingido!)' : ''}
                           </p>
                         </div>
                       );
@@ -673,10 +724,42 @@ export default function DashboardPage() {
                     </div>
 
                     <Button
-                      onClick={() => setShowPixModal(true)}
+                      onClick={() => openCheckout('FULL')}
                       className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-3 rounded-2xl shadow-md flex items-center gap-2 border border-emerald-400"
                     >
                       <Sparkles className="h-4 w-4" /> Fazer Upgrade / Gerar Pix (R$ 39,90)
+                    </Button>
+                  </div>
+
+                  {/* Módulos avulsos (plano CUSTOM) */}
+                  <div className="bg-white border border-[#3B67A4]/20 rounded-3xl p-6 shadow-sm space-y-4">
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-[#3B67A4]">Ou pague só pelos módulos que usa</h3>
+                      <p className="text-xs text-[#3B67A4] mt-1">Cada módulo escolhido fica ilimitado por 30 dias neste grupo.</p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {PAID_MODULES.map((feature) => (
+                        <label key={feature.slug} className="flex items-center gap-3 p-3 rounded-xl border border-[#3B67A4]/20 text-xs cursor-pointer hover:bg-[#EAEBFF]/50">
+                          <input
+                            type="checkbox"
+                            checked={checkoutSlugs.includes(feature.slug)}
+                            onChange={(e) => setCheckoutSlugs((prev) => e.target.checked ? [...prev, feature.slug] : prev.filter((s) => s !== feature.slug))}
+                            className="h-4 w-4 accent-[#142F54]"
+                          />
+                          <span className="flex-1 font-semibold text-[#142F54]">{feature.name}</span>
+                          <span className="text-[#3B67A4]">{formatBRL(feature.addon_price)}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {modulesReachFull && (
+                      <p className="text-xs font-semibold text-emerald-700">Sua seleção já custa o mesmo que o Full: você paga {formatBRL(FULL_PLAN_PRICE)} e leva tudo liberado.</p>
+                    )}
+                    <Button
+                      onClick={() => openCheckout('CUSTOM')}
+                      disabled={checkoutSlugs.length === 0}
+                      className="bg-[#142F54] hover:bg-[#1b3963] text-white font-bold px-6 py-3 rounded-2xl"
+                    >
+                      Assinar módulos ({formatBRL(Math.min(modulesTotal, FULL_PLAN_PRICE))})
                     </Button>
                   </div>
 
@@ -718,13 +801,7 @@ export default function DashboardPage() {
                                 </td>
                                 <td className="py-3 text-[#3B67A4]">{pay.created_at}</td>
                                 <td className="py-3 text-[#142F54]">
-                                  {pay.error_code ? (
-                                    <span className="text-red-600 font-mono" title={pay.error_message}>
-                                      [{pay.error_code}] {pay.error_message}
-                                    </span>
-                                  ) : (
-                                    <span className="text-green-700 font-medium">Aprovado com sucesso</span>
-                                  )}
+                                  <span className={pay.status === 'APPROVED' ? 'text-green-700 font-medium' : 'text-[#3B67A4]'}>{PAYMENT_STATUS_LABEL[pay.status] ?? pay.status}</span>
                                 </td>
                               </tr>
                             ))
@@ -784,15 +861,9 @@ export default function DashboardPage() {
                   className="bg-[#EAEBFF]/50 border-[#3B67A4]/35 text-[#142F54]"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#3B67A4] mb-1">ID do WhatsApp ou Convite (Opcional)</label>
-                <Input
-                  placeholder="Ex: 558399999999@g.us"
-                  value={newGroupWhatsAppId}
-                  onChange={(e) => setNewGroupWhatsAppId(e.target.value)}
-                  className="bg-[#EAEBFF]/50 border-[#3B67A4]/35 text-[#142F54]"
-                />
-              </div>
+              <p className="text-xs text-[#3B67A4]">
+                Depois de criar, um admin precisa enviar <code className="font-mono font-bold">-vincular</code> seguido do código do grupo no WhatsApp.
+              </p>
               <div className="flex gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => setShowAddGroupModal(false)} className="w-1/2 border-[#3B67A4]/30 text-[#142F54]">
                   Cancelar
@@ -811,12 +882,12 @@ export default function DashboardPage() {
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#3B67A4]/30 rounded-3xl p-6 w-full max-w-md shadow-xl space-y-4 text-[#142F54]">
             <h3 className="text-lg font-bold text-[#142F54]">Vincular Grupo Existente</h3>
-            <p className="text-xs text-[#3B67A4]">Digite o código gerado pelo comando <code className="text-amber-700 font-mono font-bold">-vincular</code> enviado no seu grupo de WhatsApp.</p>
+            <p className="text-xs text-[#3B67A4]">Um admin envia <code className="text-amber-700 font-mono font-bold">-vincular</code> no grupo e o bot manda o código no privado. Digite-o aqui.</p>
             <form onSubmit={handleClaimGroup} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#3B67A4] mb-1">Código Mink (MINK-XXXXXX)</label>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#3B67A4] mb-1">Código Mink (MINK-XXXXXXXX)</label>
                 <Input
-                  placeholder="Ex: MINK-A89F2B"
+                  placeholder="Ex: MINK-A89F2B7C"
                   value={claimCodeInput}
                   onChange={(e) => setClaimCodeInput(e.target.value.toUpperCase())}
                   required
@@ -840,7 +911,7 @@ export default function DashboardPage() {
       {showPixModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#3B67A4]/30 rounded-3xl p-6 w-full max-w-md shadow-xl space-y-4 text-[#142F54]">
-            <h3 className="text-lg font-bold text-[#142F54]">Gerar Pagamento Pix (R$ 39,90)</h3>
+            <h3 className="text-lg font-bold text-[#142F54]">Gerar Pagamento Pix ({formatBRL(checkoutPrice)})</h3>
 
             {!pixData ? (
               <form onSubmit={handleGeneratePix} className="space-y-4">

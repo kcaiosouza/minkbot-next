@@ -17,60 +17,62 @@ const ALL_COMMANDS: CommandItem[] = [
   { command: "-ss", name: "Figurinha com Som", category: "STICKERS", description: "Transforma qualquer vídeo curto em uma figurinha animada que toca áudio no WhatsApp!", syntax: "-ss (enviado com vídeo curto)" },
 
   // AI & Produtividade
-  { command: "-mink", name: "Mink AI (GPT-4o)", category: "AI & PRODUTIVIDADE", description: "Assistente de IA com contexto das últimas mensagens do grupo.", syntax: "-mink <sua pergunta>" },
-  { command: "-resumo", name: "Resumo de Fofocas por IA", category: "AI & PRODUTIVIDADE", description: "Responde uma mensagem antiga resumindo toda a fofoca e decisões do grupo.", syntax: "-resumo (respondendo a uma mensagem)" },
+  { command: "-mink", name: "Mink AI", category: "AI & PRODUTIVIDADE", description: "Assistente de IA com contexto das últimas mensagens do grupo.", syntax: "-mink <sua pergunta>" },
+  { command: "-resumo", name: "Resumo de Fofocas por IA", category: "AI & PRODUTIVIDADE", description: "Resume a conversa do grupo. Responda a uma mensagem antiga para resumir a partir dela.", syntax: "-resumo" },
   { command: "-lembrete", name: "Lembretes Inteligentes", category: "AI & PRODUTIVIDADE", description: "Agenda alertas no grupo e marca você na hora exata.", syntax: "-lembrete 30m Reunião" },
 
   // Consultas & Utilidades
-  { command: "-cnpj", name: "Consulta CNPJ Receita", category: "CONSULTAS & UTILIDADES", description: "Razão social, situação cadastral, CNAE, endereço e sócios em segundos.", syntax: "-cnpj 00000000000191" },
+  { command: "-cnpj", name: "Consulta CNPJ Receita", category: "CONSULTAS & UTILIDADES", description: "Razão social, situação cadastral, atividade, endereço e sócios em segundos.", syntax: "-cnpj 00000000000191" },
   { command: "-cep", name: "Busca CEP Instantânea", category: "CONSULTAS & UTILIDADES", description: "Consulta logradouro, bairro, cidade e estado de qualquer CEP.", syntax: "-cep 01001000" },
   { command: "-fipe", name: "Tabela FIPE Veículos", category: "CONSULTAS & UTILIDADES", description: "Preço médio atualizado de carros na Tabela FIPE.", syntax: "-fipe honda civic" },
   { command: "-dolar", name: "Cotação Dólar", category: "CONSULTAS & UTILIDADES", description: "Cotação comercial do dólar em tempo real.", syntax: "-dolar" },
   { command: "-euro", name: "Cotação Euro", category: "CONSULTAS & UTILIDADES", description: "Cotação comercial do euro em tempo real.", syntax: "-euro" },
   { command: "-bitcoin", name: "Cotação Bitcoin", category: "CONSULTAS & UTILIDADES", description: "Cotação do Bitcoin e criptomoedas com variação de 24h.", syntax: "-bitcoin" },
-  { command: "-etherium", name: "Cotação Etherium", category: "CONSULTAS & UTILIDADES", description: "Cotação do Etherium em tempo real.", syntax: "-etherium" },
+  { command: "-ethereum", name: "Cotação Ethereum", category: "CONSULTAS & UTILIDADES", description: "Cotação do Ethereum em tempo real.", syntax: "-ethereum" },
   { command: "-feriados", name: "Calendário Feriados", category: "CONSULTAS & UTILIDADES", description: "Lista todos os feriados nacionais do ano.", syntax: "-feriados 2026" },
   { command: "-infoplaca", name: "Consulta Placa Veicular", category: "CONSULTAS & UTILIDADES", description: "Retorna marca, modelo, ano, cor e município de veículos.", syntax: "-infoplaca ABC1D23" },
   { command: "-infouser", name: "Info de Usuário", category: "CONSULTAS & UTILIDADES", description: "Exibe informações públicas do contato mencionado.", syntax: "-infouser @membro" },
-  { command: "-gcpf", name: "Gerador de CPF", category: "CONSULTAS & UTILIDADES", description: "Gera um CPF válido para testes de sistema.", syntax: "-gcpf" },
+  { command: "-gcpf", name: "Gerador de CPF", category: "CONSULTAS & UTILIDADES", description: "Gera um CPF de mentirinha, com números válidos, para usar em testes.", syntax: "-gcpf" },
   { command: "-vcpf", name: "Validador de CPF", category: "CONSULTAS & UTILIDADES", description: "Verifica se um número de CPF é válido.", syntax: "-vcpf 000.000.000-00" },
   { command: "-rachar", name: "Rachar Conta", category: "CONSULTAS & UTILIDADES", description: "Divide a conta do churrasco ou jantar entre as pessoas.", syntax: "-rachar 150 4" },
 
   // Áudio & Vídeo
   { command: "-yta", name: "Baixar Áudio YouTube", category: "ÁUDIO & VÍDEO", description: "Baixa o áudio de um vídeo do YouTube direto no chat.", syntax: "-yta <link do youtube>" },
   { command: "-apt", name: "Áudio para Texto", category: "ÁUDIO & VÍDEO", description: "Transcreve áudios longos enviados no grupo em texto legível.", syntax: "-apt (respondendo a um áudio)" },
-  { command: "-tpa", name: "Texto para Áudio (TTS)", category: "ÁUDIO & VÍDEO", description: "Converte qualquer texto em uma mensagem de voz realista.", syntax: "-tpa Olá galera do grupo" },
+  { command: "-tpa", name: "Texto para Áudio", category: "ÁUDIO & VÍDEO", description: "Converte qualquer texto em uma mensagem de voz realista.", syntax: "-tpa Olá galera do grupo" },
   { command: "-estourar", name: "Estourar Áudio", category: "ÁUDIO & VÍDEO", description: "Aumenta o volume e distorce um áudio enviado para efeito cômico.", syntax: "-estourar (respondendo a um áudio)" },
-  { command: "-vozfina", name: "Voz Fina / Esquilo", category: "ÁUDIO & VÍDEO", description: "Altera a frequência do áudio para voz de chipmunk.", syntax: "-vozfina (respondendo a um áudio)" },
+  { command: "-vozfina", name: "Voz Fina / Esquilo", category: "ÁUDIO & VÍDEO", description: "Deixa a voz do áudio fininha, igual à de um esquilo.", syntax: "-vozfina (respondendo a um áudio)" },
 
   // Imagens & Memes
   { command: "-imagine", name: "Gerador de Imagens IA", category: "IMAGENS & MEMES", description: "Cria imagens inéditas por inteligência artificial.", syntax: "-imagine gato astronauta cyberpunk" },
   { command: "-mehumilhe", name: "Roast / Stand-up IA", category: "IMAGENS & MEMES", description: "Analisa uma foto enviada e faz um stand-up comedy afiado.", syntax: "-mehumilhe (enviado com foto)" },
   { command: "-removerbg", name: "Remover Fundo de Foto", category: "IMAGENS & MEMES", description: "Remove o fundo de imagens instantaneamente.", syntax: "-removerbg (enviado com foto)" },
-  { command: "-bolsonaro", name: "Áudio Bolsonaro", category: "IMAGENS & MEMES", description: "Envia falas marcantes em áudio.", syntax: "-bolsonaro" },
-  { command: "-lula", name: "Áudio Lula", category: "IMAGENS & MEMES", description: "Envia discursos e falas marcantes em áudio.", syntax: "-lula" },
+  { command: "-bolsonaro", name: "Montagem Bolsonaro", category: "IMAGENS & MEMES", description: "Faz uma montagem com a sua foto e o Bolsonaro.", syntax: "-bolsonaro (enviado com foto)" },
+  { command: "-lula", name: "Montagem Lula", category: "IMAGENS & MEMES", description: "Faz uma montagem com a sua foto e o Lula.", syntax: "-lula (enviado com foto)" },
 
   // Jogos & Diversão
-  { command: "-adedonha", name: "Adedonha / Stop", category: "JOGOS & DIVERSÃO", description: "Inicia uma partida de Adedonha com a galera do grupo.", syntax: "-adedonha" },
+  { command: "-adedonha", name: "Adedonha / Stop", category: "JOGOS & DIVERSÃO", description: "Sorteia um tema e uma letra para a galera jogar.", syntax: "-adedonha" },
   { command: "-eununca", name: "Eu Nunca", category: "JOGOS & DIVERSÃO", description: "Gera perguntas picantes ou divertidas de Eu Nunca.", syntax: "-eununca" },
   { command: "-cc", name: "Cara ou Coroa", category: "JOGOS & DIVERSÃO", description: "Joga uma moeda para decidir no grupo.", syntax: "-cc" },
-  { command: "-ww", name: "WhatWatch / Sorteio", category: "JOGOS & DIVERSÃO", description: "Sorteios e brincadeiras aleatórias.", syntax: "-ww" },
+  { command: "-ww", name: "O Que Assistir", category: "JOGOS & DIVERSÃO", description: "Sugere um filme para quem não sabe o que assistir.", syntax: "-ww" },
   { command: "-depressao", name: "Frases Desmotivacionais", category: "JOGOS & DIVERSÃO", description: "Manda aquela frase pessimista para descontrair.", syntax: "-depressao" },
   { command: "-gaydometro", name: "Gaydômetro", category: "JOGOS & DIVERSÃO", description: "Mede o nível de zoeira do membro mencionado.", syntax: "-gaydometro @membro" },
   { command: "-match", name: "Calculadora de Match", category: "JOGOS & DIVERSÃO", description: "Calcula a compatibilidade entre dois membros.", syntax: "-match @pessoa1 @pessoa2" },
   { command: "-tnc", name: "Tomar no C*", category: "JOGOS & DIVERSÃO", description: "Respostas zoadas automáticas.", syntax: "-tnc @membro" },
-  { command: "-roletarussa", name: "Roleta Russa", category: "JOGOS & DIVERSÃO", description: "Jogo de eliminação por sorteio no grupo.", syntax: "-roletarussa" },
-  { command: "-jooj", name: "Minigames de Grupo", category: "JOGOS & DIVERSÃO", description: "Jogos interativos rápidos.", syntax: "-jooj" },
+  { command: "-roletarussa", name: "Roleta Russa", category: "JOGOS & DIVERSÃO", description: "Sorteia um membro e REMOVE ele do grupo. Só admins, e o bot precisa ser admin.", syntax: "-roletarussa" },
+  { command: "-jooj", name: "Efeito Jooj", category: "IMAGENS & MEMES", description: "Espelha metade da foto, com resultados engraçados.", syntax: "-jooj (enviado com foto)" },
 
   // Moderação
-  { command: "-todos", name: "Marcar Todos", category: "MODERAÇÃO", description: "Chama a atenção de todos os membros do grupo em uma mensagem.", syntax: "-todos <mensagem>" },
-  { command: "-boasvindas", name: "Boas-vindas Automáticas", category: "MODERAÇÃO", description: "Configura a mensagem de recepção para novos membros.", syntax: "-boasvindas Olá seja bem-vindo!" },
-  { command: "-antilink", name: "Proteção Anti-Link", category: "MODERAÇÃO", description: "Apaga automaticamente links de quem não é admin.", syntax: "-antilink on | off" },
+  { command: "-todos", name: "Marcar Todos", category: "MODERAÇÃO", description: "Marca todos os membros do grupo. Só admins.", syntax: "-todos" },
+  { command: "-boasvindas", name: "Boas-vindas Automáticas", category: "MODERAÇÃO", description: "Configura a mensagem de recepção para novos membros. Só admins.", syntax: "-boasvindas Olá seja bem-vindo!" },
+  { command: "-antilink", name: "Proteção Anti-Link", category: "MODERAÇÃO", description: "Apaga automaticamente links de quem não é admin. Só admins ativam.", syntax: "-antilink on | off" },
   { command: "-sorteio", name: "Sorteio ao Vivo", category: "MODERAÇÃO", description: "Sorteia um membro aleatório do grupo.", syntax: "-sorteio Pix de R$ 50" },
 
   // Sistema
-  { command: "-comprar", name: "Comprar Créditos", category: "MODERAÇÃO", description: "Gera link de pagamento para renovar créditos.", syntax: "-comprar" },
-  { command: "-ajuda", name: "Central de Ajuda", category: "MODERAÇÃO", description: "Exibe o menu principal de suporte do MinkBot.", syntax: "-ajuda" },
+  { command: "-vincular", name: "Vincular ao Painel", category: "MODERAÇÃO", description: "Manda no privado do admin o código para controlar o grupo pelo site. Só admins.", syntax: "-vincular" },
+  { command: "-recuperar", name: "Recuperar Grupo", category: "MODERAÇÃO", description: "Troca a conta que controla o grupo no site, mantendo o plano. Um admin pede e o criador ou outro admin confirma.", syntax: "-recuperar" },
+  { command: "-comprar", name: "Assinar um Plano", category: "MODERAÇÃO", description: "Manda o link para assinar ou renovar o plano do grupo.", syntax: "-comprar" },
+  { command: "-ajuda", name: "Central de Ajuda", category: "MODERAÇÃO", description: "Mostra o plano do grupo e como começar.", syntax: "-ajuda" },
   { command: "-comandos", name: "Lista de Comandos", category: "MODERAÇÃO", description: "Envia o link com todos os comandos disponíveis.", syntax: "-comandos" },
 ];
 

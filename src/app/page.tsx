@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, CATALOG_FALLBACK, FULL_PLAN_PRICE, FeatureItem } from "../services/api";
 import { BOT_OFFLINE } from "../lib/botStatus";
+import { LEGAL_PAGES_READY } from "../lib/legal";
 
 export default function LandingPage() {
   const router = useRouter();
 
   // Status & Live check
-  const [statusText, setStatusText] = useState("MinkBot 2.0 Operacional • Latência 42ms");
+  const [statusText, setStatusText] = useState("Verificando status do bot...");
+  const [botOnline, setBotOnline] = useState(false);
   const [activeTab, setActiveTab] = useState<string>("TODOS");
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>(
     CATALOG_FALLBACK.filter((f) => f.addon_price === 0).map((f) => f.slug)
@@ -25,13 +27,11 @@ export default function LandingPage() {
     api
       .get("/status")
       .then((res) => {
-        if (res.data && res.data.message) {
-          setStatusText(res.data.message);
-        }
+        const online = res.data?.bot?.whatsapp === "ready";
+        setBotOnline(online);
+        setStatusText(online ? "MinkBot online" : "MinkBot instável no momento");
       })
-      .catch(() => {
-        // Fallback already set
-      });
+      .catch(() => setStatusText("MinkBot instável no momento"));
   }, []);
 
   const toggleFeature = (slug: string) => {
@@ -98,7 +98,7 @@ export default function LandingPage() {
       {!BOT_OFFLINE && (
       <div className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] border-b border-[#3B67A4]/30 px-4 py-2.5 text-xs sm:text-sm text-white flex flex-wrap items-center justify-center gap-3 text-center shadow-md">
         <span className="flex items-center gap-2">
-          <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+          <span className={`inline-flex h-2.5 w-2.5 rounded-full ${botOnline ? "bg-emerald-500" : "bg-amber-400"}`}></span>
           <span className="font-medium">{statusText}</span>
         </span>
         <span className="hidden md:inline text-white/40">•</span>
@@ -190,12 +190,6 @@ export default function LandingPage() {
 
             <div className="pt-4 flex items-center justify-center lg:justify-start gap-6 text-xs text-[#142F54]/70">
               <span className="flex items-center gap-1.5">Sem cartão de crédito para testar</span>
-              {!BOT_OFFLINE && (
-                <>
-                  <span className="flex items-center gap-1.5">Ativação em 15 segundos</span>
-                  <span className="flex items-center gap-1.5">99.9% Uptime</span>
-                </>
-              )}
             </div>
           </div>
 
@@ -506,7 +500,7 @@ export default function LandingPage() {
       {/* Mid-Page Highlight Band */}
       <section className="py-12 bg-gradient-to-r from-[#142F54] to-[#3B67A4] text-white px-4 text-center shadow-inner">
         <div className="max-w-5xl mx-auto space-y-3">
-          <h3 className="text-2xl sm:text-3xl font-black">Mais de 4.200 grupos no WhatsApp já usam o MinkBot 2.0</h3>
+          <h3 className="text-2xl sm:text-3xl font-black">Seu grupo de WhatsApp com superpoderes</h3>
           <p className="text-white/80 text-sm max-w-2xl mx-auto">
             Automatize figurinhas com som, resumos inteligentes de fofocas e consultas em segundos sem sair do chat.
           </p>
@@ -542,7 +536,7 @@ export default function LandingPage() {
               </div>
               <h3 className="text-xl font-bold text-[#142F54]">Conecte seu WhatsApp</h3>
               <p className="text-sm text-[#142F54]/75 leading-relaxed">
-                Escaneie o QR Code seguro ou adicione nosso número oficial para vincular o bot ao seu grupo instantaneamente.
+                Adicione o número do MinkBot ao grupo e, sendo admin, envie <code className="text-[#3B67A4] font-mono font-semibold">-vincular</code> para controlar tudo pelo painel.
               </p>
             </div>
 
@@ -643,7 +637,7 @@ export default function LandingPage() {
             {/* Tier 3: Full Ultimate */}
             <div className="bg-gradient-to-br from-[#142F54] to-[#3B67A4] border-2 border-[#3B67A4] rounded-3xl p-8 flex flex-col justify-between shadow-2xl relative transform lg:-translate-y-3 text-white">
               <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-[#3B67A4] text-white font-extrabold text-xs px-4 py-1.5 rounded-full shadow-lg border border-white/30 tracking-wide uppercase">
-                Mais escolhido
+                Mais completo
               </div>
 
               <div className="space-y-6 pt-2">
@@ -659,8 +653,8 @@ export default function LandingPage() {
                 </div>
 
                 <ul className="space-y-3 text-sm text-white">
-                  <li className="flex items-center gap-2.5"><strong className="text-white">TODAS as 39+ funcionalidades</strong> ilimitadas</li>
-                  <li className="flex items-center gap-2.5"><strong className="text-white">IA GPT-4o & Resumo de Grupo</strong> ilimitados</li>
+                  <li className="flex items-center gap-2.5"><strong className="text-white">TODAS as funcionalidades</strong> ilimitadas</li>
+                  <li className="flex items-center gap-2.5"><strong className="text-white">IA & Resumo de Grupo</strong> ilimitados</li>
                   <li className="flex items-center gap-2.5"><strong className="text-white">Figurinhas com Som (-ss)</strong> ilimitadas</li>
                   <li className="flex items-center gap-2.5">Proteção Anti-link e Moderação avançada</li>
                   <li className="flex items-center gap-2.5">Suporte prioritário via WhatsApp VIP</li>
@@ -687,6 +681,12 @@ export default function LandingPage() {
           MinkBot <span className="text-[#3B67A4] font-light">2.0</span>
         </div>
         <p>WhatsApp é uma marca registrada da Meta Platforms Inc. O MinkBot não possui vínculo oficial com o WhatsApp.</p>
+        {LEGAL_PAGES_READY && (
+          <p className="flex items-center justify-center gap-4">
+            <Link href="/termos" className="hover:text-white hover:underline">Termos de Uso</Link>
+            <Link href="/privacidade" className="hover:text-white hover:underline">Política de Privacidade</Link>
+          </p>
+        )}
         <p>© 2026 MinkBot 2.0. Todos os direitos reservados.</p>
       </footer>
     </div>

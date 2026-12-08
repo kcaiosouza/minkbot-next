@@ -8,6 +8,7 @@ import { toast, Toaster } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { User, Mail, Phone, Lock, ArrowRight } from 'lucide-react';
+import { LEGAL_PAGES_READY } from '@/lib/legal';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -160,6 +161,13 @@ export default function RegisterPage() {
         </form>
 
         <div className="mt-6 pt-6 border-t border-[#3B67A4]/20 text-center text-xs text-[#3B67A4]">
+          {LEGAL_PAGES_READY && (
+            <p className="mb-3">
+              Ao se cadastrar, você aceita os{' '}
+              <a href="/termos" className="text-[#142F54] font-semibold hover:underline">Termos de Uso</a> e a{' '}
+              <a href="/privacidade" className="text-[#142F54] font-semibold hover:underline">Política de Privacidade</a>.
+            </p>
+          )}
           Já tem uma conta?{' '}
           <a href="/login" className="text-[#142F54] font-semibold hover:underline">
             Faça login

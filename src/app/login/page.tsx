@@ -87,6 +87,10 @@ export default function LoginPage() {
             </div>
           </div>
 
+          <div className="text-right text-xs">
+            <a href="/esqueci-senha" className="text-[#3B67A4] font-semibold hover:underline">Esqueci minha senha</a>
+          </div>
+
           <Button
             type="submit"
             disabled={loading}

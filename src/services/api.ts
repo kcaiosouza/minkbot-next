@@ -189,7 +189,7 @@ export const CATALOG_FALLBACK: FeatureItem[] = [
   // IA & Processamento Pesado de Áudio/Imagem (Mais caros)
   {
     slug: "mink",
-    name: "Mink AI (GPT-4o)",
+    name: "Mink AI",
     command: "-mink <pergunta>",
     description: "Assistente de IA com contexto das últimas mensagens do grupo.",
     category: "AI",
