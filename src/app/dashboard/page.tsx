@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { api, CATALOG_FALLBACK } from '@/services/api';
+import { BOT_OFFLINE } from '@/lib/botStatus';
 import { toast, Toaster } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -448,10 +449,16 @@ export default function DashboardPage() {
             </div>
             <div>
               <p className="text-xs text-blue-100/80">
-                Bot Number: <span className="text-white font-semibold">+55 83 9616-6265</span>
-                <button onClick={() => copyToClipboard('+558396166265')} className="ml-1.5 text-blue-200 hover:text-white inline-flex items-center">
-                  <Copy className="h-3 w-3" />
-                </button>
+                {BOT_OFFLINE ? (
+                  <span className="text-white font-semibold">Bot OFFLINE • em desenvolvimento</span>
+                ) : (
+                  <>
+                    Bot Number: <span className="text-white font-semibold">+55 83 9616-6265</span>
+                    <button onClick={() => copyToClipboard('+558396166265')} className="ml-1.5 text-blue-200 hover:text-white inline-flex items-center">
+                      <Copy className="h-3 w-3" />
+                    </button>
+                  </>
+                )}
               </p>
             </div>
           </div>

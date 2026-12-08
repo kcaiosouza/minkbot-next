@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, CATALOG_FALLBACK, FULL_PLAN_PRICE, FeatureItem } from "../services/api";
+import { BOT_OFFLINE } from "../lib/botStatus";
 
 export default function LandingPage() {
   const router = useRouter();
@@ -93,7 +94,8 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#EAEBFF] text-[#142F54] font-sans selection:bg-[#3B67A4] selection:text-white">
-      {/* Top Live Status & Telemetry Bar */}
+      {/* Top Live Status & Telemetry Bar (escondida enquanto o bot está offline: o aviso fica no layout) */}
+      {!BOT_OFFLINE && (
       <div className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] border-b border-[#3B67A4]/30 px-4 py-2.5 text-xs sm:text-sm text-white flex flex-wrap items-center justify-center gap-3 text-center shadow-md">
         <span className="flex items-center gap-2">
           <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
@@ -104,6 +106,7 @@ export default function LandingPage() {
           NOVO: Figurinhas com Som (-ss) e Resumo de Grupo por IA disponíveis
         </span>
       </div>
+      )}
 
       {/* Modern Light Glass Navbar */}
       <header className="sticky top-0 z-50 backdrop-blur-md bg-[#EAEBFF]/85 border-b border-[#3B67A4]/20 px-4 lg:px-12 py-4 flex items-center justify-between shadow-sm">
@@ -169,6 +172,11 @@ export default function LandingPage() {
               >
                 Montar Meu Bot Grátis →
               </Link>
+              {BOT_OFFLINE ? (
+                <span className="w-full sm:w-auto px-6 py-4 rounded-xl bg-red-50 border border-red-300 text-red-700 font-bold text-base text-center">
+                  Bot OFFLINE • Em desenvolvimento
+                </span>
+              ) : (
               <a
                 href="https://wa.me/558396166265?text=Ol%C3%A1%2C%20quero%20conhecer%20o%20MinkBot%202.0!"
                 target="_blank"
@@ -177,12 +185,17 @@ export default function LandingPage() {
               >
                 <span>Adicionar no WhatsApp (+55 83 9616-6265)</span>
               </a>
+              )}
             </div>
 
             <div className="pt-4 flex items-center justify-center lg:justify-start gap-6 text-xs text-[#142F54]/70">
               <span className="flex items-center gap-1.5">Sem cartão de crédito para testar</span>
-              <span className="flex items-center gap-1.5">Ativação em 15 segundos</span>
-              <span className="flex items-center gap-1.5">99.9% Uptime</span>
+              {!BOT_OFFLINE && (
+                <>
+                  <span className="flex items-center gap-1.5">Ativação em 15 segundos</span>
+                  <span className="flex items-center gap-1.5">99.9% Uptime</span>
+                </>
+              )}
             </div>
           </div>
 
@@ -198,8 +211,14 @@ export default function LandingPage() {
                     MinkBot 2.0 • Grupo VIP
                   </span>
                 </div>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">
-                  ONLINE
+                <span
+                  className={`text-[10px] px-2 py-0.5 rounded font-bold border ${
+                    BOT_OFFLINE
+                      ? "bg-red-500/20 text-red-300 border-red-500/40"
+                      : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
+                  }`}
+                >
+                  {BOT_OFFLINE ? "OFFLINE • DEMONSTRAÇÃO" : "ONLINE"}
                 </span>
               </div>
 
@@ -211,7 +230,7 @@ export default function LandingPage() {
                     </div>
                     <div className="bg-[#142F54] border border-[#3B67A4]/30 rounded-2xl rounded-bl-sm p-3 text-xs text-[#EAEBFF] max-w-[85%] shadow">
                       <p className="font-semibold text-white mb-1">MinkBot 2.0</p>
-                      <p>Clique em um comando abaixo para testar instantaneamente a resposta no WhatsApp:</p>
+                      <p>{BOT_OFFLINE ? "Clique em um comando abaixo para ver um exemplo de resposta:" : "Clique em um comando abaixo para testar instantaneamente a resposta no WhatsApp:"}</p>
                     </div>
                   </div>
 
