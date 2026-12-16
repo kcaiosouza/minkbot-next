@@ -2,8 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import LegalPage, { LegalSection } from "@/components/others/legalPage";
 import { LEGAL_PAGES_READY } from "@/lib/legal";
+import { publicPage } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Política de Privacidade | MinkBot" };
+export const metadata: Metadata = publicPage({
+  title: "Política de Privacidade",
+  description: "Política de Privacidade do MinkBot, o bot de WhatsApp para grupos.",
+  path: "/privacidade",
+});
 
 export default function PrivacyPage() {
   if (!LEGAL_PAGES_READY) notFound();

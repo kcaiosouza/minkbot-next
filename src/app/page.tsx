@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { homeJsonLd } from "@/lib/seo";
 import { api, CATALOG_FALLBACK, FULL_PLAN_PRICE, FeatureItem } from "../services/api";
 import { BOT_OFFLINE } from "../lib/botStatus";
 import { LEGAL_PAGES_READY } from "../lib/legal";
@@ -94,6 +95,10 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#EAEBFF] text-[#142F54] font-sans selection:bg-[#3B67A4] selection:text-white">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd).replace(/</g, "\\u003c") }}
+      />
       {/* Top Live Status & Telemetry Bar (escondida enquanto o bot está offline: o aviso fica no layout) */}
       {!BOT_OFFLINE && (
       <div className="bg-gradient-to-r from-[#142F54] to-[#3B67A4] border-b border-[#3B67A4]/30 px-4 py-2.5 text-xs sm:text-sm text-white flex flex-wrap items-center justify-center gap-3 text-center shadow-md">

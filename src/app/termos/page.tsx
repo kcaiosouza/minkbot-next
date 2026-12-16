@@ -3,8 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import LegalPage, { LegalSection } from "@/components/others/legalPage";
 import { LEGAL_PAGES_READY } from "@/lib/legal";
+import { publicPage } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Termos de Uso | MinkBot" };
+export const metadata: Metadata = publicPage({
+  title: "Termos de Uso",
+  description: "Termos de Uso do MinkBot, o bot de WhatsApp para grupos.",
+  path: "/termos",
+});
 
 export default function TermsPage() {
   if (!LEGAL_PAGES_READY) notFound();
