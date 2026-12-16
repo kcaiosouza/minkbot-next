@@ -1,5 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Toaster } from "@/components/ui/sonner";
 import OfflineBanner from "@/components/others/offlineBanner";
 import { homeMetadata } from "@/lib/seo";
@@ -14,6 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <OfflineBanner />
         {children}
         <Toaster position="top-center" />
+        <Analytics />
       </body>
     </html>
   );
