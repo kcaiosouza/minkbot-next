@@ -95,8 +95,8 @@ export const CATALOG_FALLBACK: FeatureItem[] = [
   {
     slug: "figurinha",
     name: "Figurinha Instantânea",
-    command: "-s",
-    description: "Cria figurinhas estáticas ou animadas a partir de fotos, GIFs e vídeos.",
+    command: "-s | -sr | -tpf | -emojimix",
+    description: "Cria figurinhas de fotos, vídeos, textos e emojis, ou transforma figurinha em imagem.",
     category: "STICKERS",
     is_free_by_default: false,
     free_monthly_limit: 10,
