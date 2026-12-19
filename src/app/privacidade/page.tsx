@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         <p>Quando alguém usa certos comandos, o conteúdo necessário é enviado a outros serviços:</p>
         <ul className="list-disc pl-5 space-y-1">
           <li><strong>OpenAI:</strong> <code>-mink</code> envia a pergunta e as últimas 10 mensagens do grupo; <code>-resumo</code>, até 100 mensagens com o nome de quem escreveu; <code>-mehumilhe</code>, a imagem.</li>
-          <li><strong>Google:</strong> <code>-apt</code> envia o áudio a ser transcrito.</li>
+          <li><strong>Google:</strong> <code>-apt</code> envia o áudio a ser transcrito; <code>-emojimix</code>, os dois emojis escolhidos.</li>
           <li><strong>Microsoft:</strong> <code>-tpa</code> envia o texto a ser falado.</li>
           <li><strong>Pollinations:</strong> <code>-imagine</code> envia a descrição da imagem.</li>
           <li><strong>Fontes de consulta:</strong> CEP, CNPJ, placa, FIPE, cotações, feriados, filmes e YouTube recebem apenas o que foi pesquisado.</li>

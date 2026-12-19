@@ -15,6 +15,9 @@ const ALL_COMMANDS: CommandItem[] = [
   // Stickers
   { command: "-s", name: "Figurinha Instantânea", category: "STICKERS", description: "Cria figurinhas estáticas ou animadas a partir de fotos, GIFs e vídeos.", syntax: "-s (enviado com foto ou vídeo)" },
   { command: "-ss", name: "Figurinha com Som", category: "STICKERS", description: "Transforma qualquer vídeo curto em uma figurinha animada que toca áudio no WhatsApp!", syntax: "-ss (enviado com vídeo curto)" },
+  { command: "-sr", name: "Figurinha para Imagem", category: "STICKERS", description: "Devolve a figurinha como foto. Se ela for animada, volta como vídeo.", syntax: "-sr (respondendo a uma figurinha)" },
+  { command: "-tpf", name: "Texto para Figurinha", category: "STICKERS", description: "Escreve o seu texto (até 200 letras) em uma figurinha.", syntax: "-tpf bom dia, grupo" },
+  { command: "-emojimix", name: "Mistura de Emojis", category: "STICKERS", description: "Junta dois emojis em uma figurinha só. Nem todo par combina.", syntax: "-emojimix 😂 🔥" },
 
   // AI & Produtividade
   { command: "-mink", name: "Mink AI", category: "AI & PRODUTIVIDADE", description: "Assistente de IA com contexto das últimas mensagens do grupo.", syntax: "-mink <sua pergunta>" },
@@ -63,6 +66,11 @@ const ALL_COMMANDS: CommandItem[] = [
   { command: "-jooj", name: "Efeito Jooj", category: "IMAGENS & MEMES", description: "Espelha metade da foto, com resultados engraçados.", syntax: "-jooj (enviado com foto)" },
 
   // Moderação
+  { command: "-ban", name: "Remover do Grupo", category: "MODERAÇÃO", description: "Tira do grupo a pessoa marcada ou a dona da mensagem respondida. Só admins, e o bot precisa ser admin.", syntax: "-ban @membro" },
+  { command: "-promover", name: "Promover a Admin", category: "MODERAÇÃO", description: "Transforma a pessoa em admin do grupo. Só admins, e o bot precisa ser admin.", syntax: "-promover @membro" },
+  { command: "-rebaixar", name: "Rebaixar Admin", category: "MODERAÇÃO", description: "Faz a pessoa deixar de ser admin do grupo. Só admins, e o bot precisa ser admin.", syntax: "-rebaixar @admin" },
+  { command: "-fechar", name: "Fechar Grupo", category: "MODERAÇÃO", description: "Deixa só os admins mandarem mensagem. Só admins, e o bot precisa ser admin.", syntax: "-fechar" },
+  { command: "-abrir", name: "Abrir Grupo", category: "MODERAÇÃO", description: "Libera o grupo para todo mundo falar de novo. Só admins, e o bot precisa ser admin.", syntax: "-abrir" },
   { command: "-todos", name: "Marcar Todos", category: "MODERAÇÃO", description: "Marca todos os membros do grupo. Só admins.", syntax: "-todos" },
   { command: "-boasvindas", name: "Boas-vindas Automáticas", category: "MODERAÇÃO", description: "Configura a mensagem de recepção para novos membros. Só admins.", syntax: "-boasvindas Olá seja bem-vindo!" },
   { command: "-antilink", name: "Proteção Anti-Link", category: "MODERAÇÃO", description: "Apaga automaticamente links de quem não é admin. Só admins ativam.", syntax: "-antilink on | off" },
