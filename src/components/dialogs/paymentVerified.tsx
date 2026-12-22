@@ -18,11 +18,13 @@ import {
 type PaymentPIXProps = {
   title: string;
   isOpen: boolean;
-  selectedPlan: string | null;
+  /** O que foi liberado, ex.: "MinkBot Full". */
+  productName: string;
+  message: string;
   onOpenChange: (open: boolean) => void;
 }
 
-export default function PaymentVerified({title, isOpen, onOpenChange, selectedPlan}: PaymentPIXProps) {
+export default function PaymentVerified({title, isOpen, onOpenChange, productName, message}: PaymentPIXProps) {
   const isDesktop = useMediaQuery('(min-width: 768px)');
 
   if (isDesktop) {
@@ -35,8 +37,8 @@ export default function PaymentVerified({title, isOpen, onOpenChange, selectedPl
           <div className="bg-[#142F54] w-full rounded-lg relative flex items-center justify-center pb-4 mt-8">
             <FaCircleCheck className="absolute -top-2 left-1/2 -translate-x-1/2" fill="#39B00A" size={28} />
             <div className="flex flex-col px-4">
-              <h2 className="text-center text-[#EAEBFF] text-xl mt-5">Agora você é<br/><b className="text-3xl">{selectedPlan == "1" ? "Premium" : "Ultimate"}!</b></h2>
-              <span className="text-[#EAEBFF] text-justify mt-8">Obrigado por apoiar nosso projeto! Agora você já pode aproveitar todos os comandos do bot no seu grupo de WhatsApp. Para ver a lista de comandos disponíveis, digite "-comandos". Divirtas-se!</span>
+              <h2 className="text-center text-[#EAEBFF] text-xl mt-5">Liberado no grupo:<br/><b className="text-2xl">{productName}</b></h2>
+              <span className="text-[#EAEBFF] text-center mt-6">{message}</span>
             </div>
           </div>
         </DialogContent>
@@ -54,8 +56,8 @@ export default function PaymentVerified({title, isOpen, onOpenChange, selectedPl
           <div className="bg-[#142F54] w-full rounded-t-lg relative flex items-center justify-center pb-4">
             <FaCircleCheck className="absolute -top-2 left-1/2 -translate-x-1/2" fill="#39B00A" size={28} />
             <div className="flex flex-col px-4">
-              <h2 className="text-center text-[#EAEBFF] text-xl mt-5">Agora você é<br/><b className="text-3xl">{selectedPlan == '1' ? 'Premium' : 'Ultimate'}!</b></h2>
-              <span className="text-[#EAEBFF] text-justify mt-8">Obrigado por apoiar nosso projeto! Agora você já pode aproveitar todos os comandos do bot no seu grupo de WhatsApp. Para ver a lista de comandos disponíveis, digite "-comandos". Divirtas-se!</span>
+              <h2 className="text-center text-[#EAEBFF] text-xl mt-5">Liberado no grupo:<br/><b className="text-2xl">{productName}</b></h2>
+              <span className="text-[#EAEBFF] text-center mt-6">{message}</span>
             </div>
           </div>
         </div>

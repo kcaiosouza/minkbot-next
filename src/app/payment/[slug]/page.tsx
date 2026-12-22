@@ -9,7 +9,7 @@ import { z } from "zod";
 import { cpf as cpfValidator } from "cpf-cnpj-validator";
 import { QRCodeSVG } from 'qrcode.react';
 
-import { api } from '@/services/api';
+import { api, CATALOG_FALLBACK, FULL_PLAN_PRICE } from '@/services/api';
 import { toast } from 'sonner';
 import { Toaster } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
@@ -49,6 +49,38 @@ type GroupProps = {
   group?: Group;
 }
 
+/** Módulo vendido avulso, ao lado do Full. */
+type ModuleOffer = { slug: string; name: string; price: number; description?: string };
+
+const DEFAULT_MODULE = 'figurinha';
+
+const FULL_BENEFITS = [
+  'Figurinhas com e sem som, sem limite mensal',
+  'IA: perguntas, resumo do grupo e imagens',
+  'Áudio do YouTube, transcrição e voz',
+  'Consulta de CNPJ, FIPE e placa',
+  'Anti-link, sorteio e marcar todos',
+];
+
+const formatBRL = (value: number) => `R$ ${value.toFixed(2).replace('.', ',')}`;
+
+function moduleFromCatalog(slug: string): ModuleOffer | null {
+  const item = CATALOG_FALLBACK.find((f) => f.slug === slug && f.addon_price > 0);
+  return item ? { slug, name: item.name, price: item.addon_price, description: item.description } : null;
+}
+
+/** O preço vem da API, que é quem cobra; o catálogo do site só completa a descrição ou cobre uma falha. */
+async function loadModule(slug: string): Promise<ModuleOffer | null> {
+  const local = moduleFromCatalog(slug);
+  try {
+    const { data } = await api.get<{ features: { slug: string; name: string; addon_price: number }[] }>('/features');
+    const found = data.features.find((f) => f.slug === slug && f.addon_price > 0);
+    return found ? { slug, name: found.name, price: found.addon_price, description: local?.description } : null;
+  } catch {
+    return local;
+  }
+}
+
 const FormSchema = z.object({
   cupom: z.string().nullable().optional(),
 });
@@ -82,7 +114,8 @@ export default function PaymentPage() {
   });
   const [loading, setLoading] = useState<boolean>(true);
 
-  const [selectedPlan, setSelectedPlan] = useState<string | null>('1');
+  const [moduleOffer, setModuleOffer] = useState<ModuleOffer | null>(null);
+  const [plan, setPlan] = useState<'FULL' | 'CUSTOM'>('FULL');
   const [formKYCOpen, setFormKYCOpen] = useState<boolean>(false);
   const [paymentPIXOpen, setPaymentPIXOpen] = useState<boolean>(false);
   const [isVerifyPayment, setIsVerifyPayment] = useState<boolean>(false);
@@ -110,8 +143,19 @@ export default function PaymentPage() {
 
   useEffect(() => {
     async function fetchGroup() {
+      // ?modulo= vem da mensagem de limite do bot: abre já com o módulo que a pessoa tentou usar.
+      const requested = new URLSearchParams(window.location.search).get('modulo');
       try {
-        const { data } = await api.get<{ id: string; group_name?: string; plan_id: number }>(`/group/${slug}`);
+        const [{ data }, requestedOffer] = await Promise.all([
+          api.get<{ id: string; group_name?: string; plan_id: number }>(`/group/${slug}`),
+          loadModule(requested || DEFAULT_MODULE),
+        ]);
+        const offer = requestedOffer ?? (requested ? await loadModule(DEFAULT_MODULE) : null);
+        // Quem já tem o Full só renova: o módulo avulso não acrescenta nada.
+        if (data.plan_id !== 2) {
+          setModuleOffer(offer);
+          if (requested && offer?.slug === requested) setPlan('CUSTOM');
+        }
         setGroup({
           id: data.id,
           group_id: data.id,
@@ -151,12 +195,13 @@ export default function PaymentPage() {
     stopPolling();
     setPixCopiaCola('');
     try {
-      // O valor é calculado pela API (plano FULL); não enviamos amount.
+      // O valor é calculado pela API; não enviamos amount.
       const response = await api.post('/payments/pix', {
         group_id: group.id,
         payer_name: kycForm.getValues('fullName'),
         payer_document: kycForm.getValues('cpf').replace(/\D/g, ''),
-        plan_type: 'FULL',
+        plan_type: plan,
+        selected_features: plan === 'CUSTOM' && moduleOffer ? [moduleOffer.slug] : undefined,
       });
 
       const { pix_copy_paste: copyPaste, payment_id: paymentId } = response.data ?? {};
@@ -192,6 +237,40 @@ export default function PaymentPage() {
     } catch (error) {}
   }
 
+  const isModule = plan === 'CUSTOM' && moduleOffer !== null;
+  const price = isModule ? moduleOffer.price : FULL_PLAN_PRICE;
+  const productName = isModule ? moduleOffer.name : 'MinkBot Full';
+
+  const planCard = (selected: boolean) =>
+    `w-full text-left p-4 rounded-2xl border-2 transition-colors cursor-pointer ${
+      selected ? 'border-[#142F54] bg-[#EAEBFF]/60' : 'border-[#3B67A4]/20 bg-white hover:border-[#3B67A4]/50'
+    }`;
+
+  const fullCard = (
+    <button key="full" type="button" role="radio" aria-checked={!isModule} onClick={() => setPlan('FULL')} className={planCard(!isModule)}>
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="font-black">MinkBot Full</span>
+        <span className="font-bold text-emerald-700 whitespace-nowrap">{formatBRL(FULL_PLAN_PRICE)}/mês</span>
+      </span>
+      <ul className="mt-2 space-y-1 text-sm">
+        {FULL_BENEFITS.map((benefit) => (
+          <li key={benefit} className="flex gap-2"><span aria-hidden className="text-emerald-700">✓</span>{benefit}</li>
+        ))}
+      </ul>
+      <span className="block mt-2 text-xs text-[#3B67A4]">Dividindo em 10 pessoas, dá {formatBRL(FULL_PLAN_PRICE / 10)} para cada.</span>
+    </button>
+  );
+
+  const moduleCard = moduleOffer && (
+    <button key="module" type="button" role="radio" aria-checked={isModule} onClick={() => setPlan('CUSTOM')} className={planCard(isModule)}>
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="font-black">Só {moduleOffer.name}</span>
+        <span className="font-bold text-emerald-700 whitespace-nowrap">{formatBRL(moduleOffer.price)}/mês</span>
+      </span>
+      <span className="block mt-1 text-sm">{moduleOffer.description ?? 'Esse comando liberado para o grupo inteiro.'} Sem limite mensal.</span>
+    </button>
+  );
+
   return (
     <div className="min-h-screen bg-[#EAEBFF] text-[#142F54] flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-xl bg-white border border-[#3B67A4]/20 rounded-3xl p-8 shadow-xl space-y-6">
@@ -200,7 +279,7 @@ export default function PaymentPage() {
             <img src="/minkhead.png" alt="MinkBot" className="w-7 h-7 object-contain brightness-0 invert" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-[#142F54]">Assinatura MinkBot Full</h1>
+            <h1 className="text-xl font-bold text-[#142F54]">Libere o MinkBot no grupo</h1>
             <p className="text-xs text-[#3B67A4]">Grupo: {group.group_name}</p>
           </div>
         </div>
@@ -216,26 +295,28 @@ export default function PaymentPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="p-4 bg-[#EAEBFF]/60 rounded-2xl border border-[#3B67A4]/20">
-              <p className="text-xs font-bold text-[#142F54] uppercase tracking-wider">Plano Selecionado</p>
-              <p className="text-lg font-black text-[#142F54] mt-1">MinkBot Full (Ilimitado)</p>
-              <p className="text-sm font-bold text-emerald-600 mt-0.5">R$ 39,90 / mês</p>
+            <div role="radiogroup" aria-label="Escolha o plano" className="space-y-3">
+              {moduleCard}
+              {fullCard}
             </div>
 
             <Button
               onClick={() => setFormKYCOpen(true)}
               className="w-full bg-[#142F54] hover:bg-[#1b3963] text-white font-bold py-3.5 rounded-2xl shadow-md"
             >
-              Pagar com PIX (R$ 39,90)
+              Liberar no grupo por {formatBRL(price)}
             </Button>
+            <p className="text-xs text-center text-[#3B67A4]">
+              Pix • Vale 30 dias para o grupo inteiro • Libera logo após o pagamento • Sem renovação automática
+            </p>
           </div>
         )}
 
         <FormKYC
           isOpen={formKYCOpen}
           onOpenChange={setFormKYCOpen}
-          title="Preencha o formulário"
-          description="Informe seus dados para gerar o Pix."
+          title={`${productName}: ${formatBRL(price)}`}
+          description="Informe o nome e o CPF de quem vai pagar para gerar o Pix."
         >
           <Form {...kycForm}>
             <form onSubmit={kycForm.handleSubmit(onKYCSubmit)} className="flex flex-col gap-4 w-full">
@@ -293,7 +374,10 @@ export default function PaymentPage() {
             )}
           </div>
         </PaymentPIX>
-        <PaymentVerified selectedPlan={selectedPlan} isOpen={paymentCheckedOpen} onOpenChange={setPaymentCheckedOpen} title="Pagamento aprovado!" />
+        <PaymentVerified
+          productName={productName}
+          message={isModule ? 'Já pode usar sem limite mensal no grupo de WhatsApp. Obrigado!' : 'Todos os comandos já estão liberados no grupo de WhatsApp. Manda -comandos lá para ver a lista. Obrigado!'}
+          isOpen={paymentCheckedOpen} onOpenChange={setPaymentCheckedOpen} title="Pagamento aprovado!" />
         <Toaster position="top-center" />
       </div>
     </div>
