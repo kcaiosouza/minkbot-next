@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { Toaster } from "@/components/ui/sonner";
 import OfflineBanner from "@/components/others/offlineBanner";
+import InstabilityModal from "@/components/others/instabilityModal";
 import { homeMetadata } from "@/lib/seo";
 import "@/styles/globals.css";
 
@@ -14,6 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="bg-[#EAEBFF] text-[#142F54] antialiased">
         <OfflineBanner />
         {children}
+        <InstabilityModal />
         <Toaster position="top-center" />
         <Analytics />
       </body>

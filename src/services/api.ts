@@ -14,6 +14,17 @@ if (typeof window !== "undefined") {
   });
 }
 
+let botOnlineRequest: Promise<boolean> | null = null;
+
+/** Status do bot no WhatsApp, consultado uma vez por carregamento. Falha na API conta como instável. */
+export function getBotOnline(): Promise<boolean> {
+  botOnlineRequest ??= api
+    .get("/status")
+    .then((res) => res.data?.bot?.whatsapp === "ready")
+    .catch(() => false);
+  return botOnlineRequest;
+}
+
 export const FULL_PLAN_PRICE = 39.90;
 
 export interface FeatureItem {

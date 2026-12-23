@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { homeJsonLd } from "@/lib/seo";
-import { api, CATALOG_FALLBACK, FULL_PLAN_PRICE, FeatureItem } from "../services/api";
+import { getBotOnline, CATALOG_FALLBACK, FULL_PLAN_PRICE, FeatureItem } from "../services/api";
 import { BOT_OFFLINE } from "../lib/botStatus";
 import { LEGAL_PAGES_READY } from "../lib/legal";
 
@@ -25,14 +25,10 @@ export default function LandingPage() {
   const [simLoading, setSimLoading] = useState(false);
 
   useEffect(() => {
-    api
-      .get("/status")
-      .then((res) => {
-        const online = res.data?.bot?.whatsapp === "ready";
-        setBotOnline(online);
-        setStatusText(online ? "MinkBot online" : "MinkBot instável no momento");
-      })
-      .catch(() => setStatusText("MinkBot instável no momento"));
+    getBotOnline().then((online) => {
+      setBotOnline(online);
+      setStatusText(online ? "MinkBot online" : "MinkBot instável no momento");
+    });
   }, []);
 
   const toggleFeature = (slug: string) => {
