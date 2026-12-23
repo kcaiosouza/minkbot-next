@@ -21,6 +21,7 @@ export default function PrivacyPage() {
           <li><strong>Pagamento:</strong> nome e CPF do pagador, valor e situação do Pix. Outros usuários do painel não veem seu nome nem seu CPF.</li>
           <li><strong>Grupo:</strong> identificador e nome do grupo, configurações e quantas vezes cada função foi usada no mês.</li>
           <li><strong>Lembretes:</strong> o texto e quem pediu, até o lembrete ser enviado.</li>
+          <li><strong>Pior Final:</strong> quem está jogando e as respostas, até a rodada acabar.</li>
         </ul>
       </LegalSection>
       <LegalSection title="2. Mensagens do grupo">
@@ -29,7 +30,7 @@ export default function PrivacyPage() {
       <LegalSection title="3. Com quem compartilhamos">
         <p>Quando alguém usa certos comandos, o conteúdo necessário é enviado a outros serviços:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li><strong>OpenAI:</strong> <code>-mink</code> envia a pergunta e as últimas 10 mensagens do grupo; <code>-resumo</code>, até 100 mensagens com o nome de quem escreveu; <code>-mehumilhe</code>, a imagem.</li>
+          <li><strong>OpenAI:</strong> <code>-mink</code> envia a pergunta e as últimas 10 mensagens do grupo; <code>-resumo</code>, até 100 mensagens com o nome de quem escreveu; <code>-mehumilhe</code>, a imagem; <code>-piorfinal</code>, as respostas dos jogadores, sem o nome de quem escreveu.</li>
           <li><strong>Google:</strong> <code>-apt</code> envia o áudio a ser transcrito; <code>-emojimix</code>, os dois emojis escolhidos.</li>
           <li><strong>Microsoft:</strong> <code>-tpa</code> envia o texto a ser falado.</li>
           <li><strong>Pollinations:</strong> <code>-imagine</code> envia a descrição da imagem.</li>

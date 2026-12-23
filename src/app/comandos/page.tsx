@@ -54,6 +54,7 @@ const ALL_COMMANDS: CommandItem[] = [
   { command: "-lula", name: "Montagem Lula", category: "IMAGENS & MEMES", description: "Faz uma montagem com a sua foto e o Lula.", syntax: "-lula (enviado com foto)" },
 
   // Jogos & Diversão
+  { command: "-piorfinal", name: "Pior Final", category: "JOGOS & DIVERSÃO", description: "O bot conta o começo de uma história e cada jogador inventa o pior final. A IA dá as notas e monta o ranking. Depois que votarem na enquete, mande -piorfinal iniciar.", syntax: "-piorfinal" },
   { command: "-adedonha", name: "Adedonha / Stop", category: "JOGOS & DIVERSÃO", description: "Sorteia um tema e uma letra para a galera jogar.", syntax: "-adedonha" },
   { command: "-eununca", name: "Eu Nunca", category: "JOGOS & DIVERSÃO", description: "Gera perguntas picantes ou divertidas de Eu Nunca.", syntax: "-eununca" },
   { command: "-cc", name: "Cara ou Coroa", category: "JOGOS & DIVERSÃO", description: "Joga uma moeda para decidir no grupo.", syntax: "-cc" },
