@@ -243,6 +243,17 @@ export const CATALOG_FALLBACK: FeatureItem[] = [
     badge: "IA",
   },
   {
+    slug: "piorfinal",
+    name: "Pior Final",
+    command: "-piorfinal",
+    description: "O bot conta o começo de uma história, cada um inventa o pior final e a IA dá as notas e zoa todo mundo.",
+    category: "GAMES",
+    is_free_by_default: false,
+    free_monthly_limit: 2,
+    addon_price: 7.90,
+    badge: "NOVO",
+  },
+  {
     slug: "ytaudio",
     name: "YouTube, Voz & Memes",
     command: "-yta | -apt | -tpa | -removerbg",
